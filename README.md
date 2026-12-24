@@ -1,8 +1,148 @@
 # Easy Remote Files
 
-อัปโหลดและดาวน์โหลดไฟล์ผ่าน SFTP จาก VS Code ในแบบเดียวกับ Deployment ของ JetBrains
+Upload and download files over SFTP from VS Code. [อ่านภาษาไทย](#ภาษาไทย)
 
-![หน้าตั้งค่า target ของ Easy Remote Files](docs/target.png)
+![Settings of a target in Easy Remote Files](docs/target.png)
+
+- Set up a server once and use it in every project, with a password, a key file or your SSH config.
+- Map project folders to server folders, with several targets per project.
+- Upload and download from the context menu, with a result for every file.
+- Upload on save for single files, folders or the whole project.
+
+Not included yet: a remote file browser, folder comparison or sync, and FTP.
+
+## Install
+
+Open **Extensions** in VS Code, search for **Easy Remote Files** and select **Install**. If you have a `.vsix` file, use **Extensions → … → Install from VSIX…** instead.
+
+Requires VS Code 1.100 or later and a trusted workspace.
+
+## Concepts
+
+- A **server** is a connection: address, user, and password or key. Set it up once and use it in any project.
+- A **target** is where a project goes: a server plus the roots and folder mappings of that project.
+
+Several projects can share one server, and one project can have several targets, such as staging and production.
+
+## Get started
+
+Select the Easy Remote Files icon in the Activity Bar.
+
+1. In **Servers**, select `+`, choose how to sign in, select **Test Connection**, then **Save**.
+   - **Password**: user name and password. Leave the password empty to be asked on every connection.
+   - **Key file**: an OpenSSH or PuTTY (`.ppk`) private key, with or without a passphrase.
+   - **SSH config**: pick a Host from `~/.ssh/config`. Supports `HostName`, `Port`, `User`, `IdentityFile`, `IdentitiesOnly`, `IdentityAgent`, `ProxyJump`, `ProxyCommand`, `HostKeyAlias`, `Include` and ssh-agent.
+2. Select **Use in This Project…**, set the **Project root** (local) and **Server root** (remote), map the folders, then **Save**.
+
+For the next project on the same server, only step 2 is needed.
+
+Example with the server root `/var/www/app`:
+
+| Local path | Server path | Result |
+| --- | --- | --- |
+| `/` | `/` | `src/a.php` → `/var/www/app/src/a.php` |
+| `/public` | `/html` | `public/index.html` → `/var/www/app/html/index.html` |
+
+When several mappings match a file, the most specific one is used.
+
+## Upload and download
+
+Right-click a file or folder in the Explorer, in the editor or on an editor tab, and choose **Easy Remote Files**.
+
+- **Upload to Default Target / Download from Default Target** use the project's default target. If there are several and none is the default, you are asked.
+- **Upload to… / Download from…** always ask for the target.
+
+You can select several files. The result of each one (`OK`, or `FAILED` with the reason) is in the **Easy Remote Files** output channel, and a notification sums up the transfer.
+
+Good to know:
+
+- Uploads save unsaved changes first and **replace files on the server without asking**.
+- Downloads ask before replacing local files, and skip files with unsaved changes.
+- Files are never deleted, neither on the server nor locally.
+- Files in the **Exclude** list are skipped. By default these are `.git`, `.vscode` and `node_modules`.
+
+## Upload on save
+
+This is off by default. There are two ways to turn it on:
+
+- Right-click a file or folder and choose **Easy Remote Files → Turn On Upload on Save**, or select the cloud button at the top right of an open file. This applies to the default target.
+- In the settings of a target, under **Upload on save**, choose **Off**, **Selected files** or **All mapped files**.
+
+Files that will be uploaded are marked with `↑` in the Explorer and on their tab. The colour of the cloud button shows the last result:
+
+- **Grey**: not uploaded on save.
+- **Blue**: will be uploaded on save.
+- **Green** (check mark): the last save was uploaded.
+- **Red** (`!`): the upload failed. Select it to see why and to retry.
+
+Good to know:
+
+- Only files saved in VS Code are uploaded, including by Auto Save. Files changed by `git pull` or a build are not.
+- Files on the server are replaced without asking. Deleting or renaming a local file does not change the server.
+- You can turn it off for single files inside a folder that is on.
+- Your choice stays on this computer and is not written to the project, so teammates don't start uploading too.
+
+## Sidebar and status bar
+
+- **Target**: the targets of the open project. Click to edit; right-click to set the default, duplicate or delete.
+- **Servers**: grouped into **All Projects** and **Only in This Project**. Click to edit; right-click to use in the project, test, duplicate or delete.
+- **Transfers**: uploads and downloads of this window, with the result of each file.
+
+The status bar shows the default target, such as `◎ Staging`. Click it to switch.
+
+## Where data is stored
+
+| Data | Location |
+| --- | --- |
+| Servers for all projects | `easyRemoteFiles.servers` in your User Settings |
+| Servers for one project | `.vscode/easy-remote-files.json` in the project |
+| Targets and the exclude list | `.vscode/easy-remote-files.json` in the project |
+| Files chosen for upload on save | VS Code's workspace storage on this computer |
+| Passwords and passphrases | VS Code's Secret Storage, never a settings file |
+
+If you commit `.vscode/easy-remote-files.json`, others can see the address and user name of project servers, but not the passwords.
+
+On the first connection to a server you are shown its fingerprint to confirm, and you are warned if its host key changes.
+
+## Settings
+
+- `easyRemoteFiles.sshConfigPath`: location of the SSH config
+- `easyRemoteFiles.showLog`: when to open the log (`always`, `onError`, `never`)
+- `easyRemoteFiles.confirmOverwrite`: ask before a download replaces local files
+
+## Development
+
+Needs Git and Node.js 22.18 or later.
+
+```
+git clone https://github.com/BankTP/vscode-easy-remote-files.git
+cd vscode-easy-remote-files
+npm ci --ignore-scripts && node node_modules/esbuild/install.js
+npm run check     # type check
+npm test          # tests against a real server need /usr/sbin/sshd and are skipped without it
+npm run build     # creates dist/
+npm run package   # type check, build and create the .vsix
+```
+
+| Location | Purpose |
+| --- | --- |
+| `src/extension.ts` | Entry point and all commands |
+| `src/config.ts`, `src/targets.ts`, `src/mapping.ts` | Servers, targets and folder mappings |
+| `src/connection.ts`, `src/sshConfig.ts`, `src/hostKeys.ts` | SSH connection, SSH config and host key checks |
+| `src/transfer.ts`, `src/remoteFs.ts` | Uploads and downloads |
+| `src/onSave.ts`, `src/selection.ts` | Upload on save |
+| `src/panel.ts`, `src/sidebar.ts`, `media/` | Settings page and sidebar |
+| `test/` | Tests |
+
+## License
+
+[MIT](LICENSE)
+
+---
+
+## ภาษาไทย
+
+อัปโหลดและดาวน์โหลดไฟล์ผ่าน SFTP จาก VS Code
 
 - ตั้งค่า server ครั้งเดียวแล้วใช้ได้ทุกโปรเจกต์ ด้วยรหัสผ่าน ไฟล์ key หรือ SSH config ของเครื่อง
 - จับคู่โฟลเดอร์ในโปรเจกต์กับโฟลเดอร์บน server และมีหลายปลายทางต่อโปรเจกต์ได้
@@ -11,30 +151,20 @@
 
 ยังไม่มี: หน้าดูไฟล์บน server การเปรียบเทียบหรือ sync โฟลเดอร์ และ FTP
 
-## ติดตั้ง
+### ติดตั้ง
 
 ต้องใช้ VS Code 1.100 ขึ้นไป และโฟลเดอร์ที่เปิดต้องเป็น trusted workspace
 
-ปลั๊กอินยังไม่อยู่บน Marketplace ให้สร้างไฟล์ `.vsix` จากซอร์ส (ต้องมี Git และ Node.js 22.18 ขึ้นไป) แล้วติดตั้ง:
+เปิด **Extensions** ใน VS Code ค้นหา **Easy Remote Files** แล้วกด **Install** ถ้ามีไฟล์ `.vsix` ให้เลือก **Extensions → … → Install from VSIX…**
 
-```
-git clone https://github.com/BankTP/vscode-easy-remote-files.git
-cd vscode-easy-remote-files
-npm ci --ignore-scripts && node node_modules/esbuild/install.js
-npm run package
-code --install-extension easy-remote-files-*.vsix
-```
-
-ถ้ามีไฟล์ `.vsix` อยู่แล้ว เปิด VS Code แล้วเลือกจาก **Extensions → … → Install from VSIX…** ได้เลย
-
-## แนวคิด
+### แนวคิด
 
 - **Server** คือข้อมูลการเชื่อมต่อ (ที่อยู่ ผู้ใช้ รหัสผ่านหรือ key) ตั้งครั้งเดียวแล้วใช้ได้ทุกโปรเจกต์
 - **Target** คือปลายทางของโปรเจกต์: เลือก server แล้วตั้ง root กับ mapping ของโปรเจกต์นั้นเอง
 
 หลายโปรเจกต์จึงใช้ server เดียวกันได้ และโปรเจกต์เดียวมีหลาย target ได้ เช่น staging กับ production หรือสองโฟลเดอร์บน server เดียว
 
-## เริ่มใช้งาน
+### เริ่มใช้งาน
 
 กด icon ของ Easy Remote Files ใน Activity Bar
 
@@ -55,7 +185,7 @@ code --install-extension easy-remote-files-*.vsix
 
 ถ้าไฟล์ตรงกับหลาย mapping จะใช้อันที่เจาะจงที่สุด
 
-## อัปโหลดและดาวน์โหลด
+### อัปโหลดและดาวน์โหลด
 
 คลิกขวาที่ไฟล์หรือโฟลเดอร์ใน Explorer ในหน้าแก้ไขไฟล์ หรือที่แท็บของไฟล์ แล้วเลือก **Easy Remote Files**
 
@@ -71,7 +201,7 @@ code --install-extension easy-remote-files-*.vsix
 - ไม่มีการลบไฟล์ ทั้งฝั่ง server และฝั่งเครื่อง
 - ไฟล์ในรายการ **Exclude** จะถูกข้าม ค่าเริ่มต้นมี `.git`, `.vscode` และ `node_modules`
 
-## อัปโหลดเมื่อบันทึก
+### อัปโหลดเมื่อบันทึก
 
 ปิดอยู่ตั้งแต่แรก เปิดได้สองทาง
 
@@ -95,7 +225,7 @@ code --install-extension easy-remote-files-*.vsix
 - ผลสำเร็จแสดงในแท็บ **Transfers** และแจ้งเตือนเฉพาะเมื่ออัปโหลดไม่สำเร็จ
 - สิ่งที่เลือกไว้เก็บในเครื่องนี้เท่านั้น ไม่อยู่ในไฟล์ของโปรเจกต์ คนอื่นในทีมจึงไม่เริ่มอัปโหลดตามไปด้วย
 
-## แถบด้านข้าง
+### แถบด้านข้าง
 
 กด icon โฟลเดอร์ใน Activity Bar มี 3 แท็บ
 
@@ -103,11 +233,11 @@ code --install-extension easy-remote-files-*.vsix
 - **Servers**: ตัวจัดการ server แยกเป็นกลุ่ม **All Projects** และ **Only in This Project** คลิกเพื่อแก้ไข คลิกขวาเพื่อนำไปใช้ในโปรเจกต์ ทดสอบการเชื่อมต่อ ทำสำเนาพร้อมรหัสผ่านที่บันทึกไว้ (**Duplicate**) หรือลบ
 - **Transfers**: ประวัติการอัปโหลดและดาวน์โหลดของหน้าต่างนี้ กางดูผลและสาเหตุของแต่ละไฟล์ได้ ปุ่มด้านบนใช้เปิด log ฉบับเต็มหรือล้างประวัติ
 
-## แถบสถานะ
+### แถบสถานะ
 
 ด้านล่างของหน้าต่างแสดงชื่อ target หลักของโปรเจกต์ เช่น `◎ Staging` คลิกเพื่อสลับไปใช้ target อื่น ถ้าเปิดหลายโฟลเดอร์จะเปลี่ยนตามไฟล์ที่กำลังแก้
 
-## ที่เก็บข้อมูล
+### ที่เก็บข้อมูล
 
 | ข้อมูล | ที่เก็บ |
 | --- | --- |
@@ -123,28 +253,8 @@ code --install-extension easy-remote-files-*.vsix
 
 ครั้งแรกที่ต่อกับ server ใหม่ ปลั๊กอินจะแสดง fingerprint ให้ยืนยัน และจะเตือนถ้า host key เปลี่ยน
 
-## การตั้งค่าอื่น
+### การตั้งค่าอื่น
 
 - `easyRemoteFiles.sshConfigPath`: ตำแหน่ง SSH config
 - `easyRemoteFiles.showLog`: เปิด log เมื่อใด (`always`, `onError`, `never`)
 - `easyRemoteFiles.confirmOverwrite`: ถามก่อนดาวน์โหลดทับไฟล์ในเครื่อง
-
-## สำหรับผู้พัฒนา
-
-```
-npm ci --ignore-scripts && node node_modules/esbuild/install.js
-npm run check     # ตรวจ type
-npm test          # ส่วนที่ต่อกับ server จริงต้องมี /usr/sbin/sshd ถ้าไม่มีจะถูกข้าม
-npm run build     # สร้าง dist/
-npm run package   # ตรวจ type, build และสร้างไฟล์ .vsix
-```
-
-| ตำแหน่ง | หน้าที่ |
-| --- | --- |
-| `src/extension.ts` | จุดเริ่มต้นและคำสั่งทั้งหมด |
-| `src/config.ts`, `src/targets.ts`, `src/mapping.ts` | server, target และการจับคู่โฟลเดอร์ |
-| `src/connection.ts`, `src/sshConfig.ts`, `src/hostKeys.ts` | การเชื่อมต่อ SSH, SSH config และการตรวจ host key |
-| `src/transfer.ts`, `src/remoteFs.ts` | การอัปโหลดและดาวน์โหลด |
-| `src/onSave.ts`, `src/selection.ts` | อัปโหลดเมื่อบันทึก |
-| `src/panel.ts`, `src/sidebar.ts`, `media/` | หน้าตั้งค่าและแถบด้านข้าง |
-| `test/` | เทสต์ |

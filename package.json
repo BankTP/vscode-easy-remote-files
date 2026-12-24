@@ -1,13 +1,17 @@
 {
   "name": "easy-remote-files",
   "displayName": "Easy Remote Files",
-  "description": "JetBrains-style deployment: manage SFTP servers once, map each project to them, and upload or download from the context menu.",
-  "version": "0.12.5",
+  "description": "Upload and download files over SFTP: set up a server once, map project folders to it, and transfer from the context menu or on save.",
+  "version": "0.12.6",
   "publisher": "banktp",
-  "private": true,
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/BankTP/vscode-easy-remote-files.git"
+  },
+  "homepage": "https://github.com/BankTP/vscode-easy-remote-files#readme",
+  "bugs": {
+    "url": "https://github.com/BankTP/vscode-easy-remote-files/issues"
   },
   "engines": {
     "vscode": "^1.100.0"
@@ -467,7 +471,7 @@
     "build": "node esbuild.mjs",
     "test": "node --test test/*.test.ts",
     "vscode:prepublish": "npm run check && npm run build",
-    "package": "vsce package --no-dependencies --skip-license"
+    "package": "vsce package --no-dependencies"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

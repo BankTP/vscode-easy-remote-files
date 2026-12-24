@@ -2,5 +2,7 @@
 !dist/**
 !media/**
 !README.md
+!CHANGELOG.md
+!LICENSE
 !package.json
 media/icon.svg
