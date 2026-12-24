@@ -1,0 +1,93 @@
+const vscode = acquireVsCodeApi();
+const content = document.getElementById('content');
+const tabButtons = [...document.querySelectorAll('[role="tab"]')];
+
+let tabs;
+/** `toggled` holds the rows the user opened or closed, by key. */
+const view = { tab: 'targets', toggled: {}, ...vscode.getState() };
+
+const element = (tag, properties, ...children) => {
+  const el = Object.assign(document.createElement(tag), properties);
+  el.append(...children);
+  return el;
+};
+const icon = (name, tone = '') => element('i', { className: `codicon codicon-${name} ${tone}` });
+const run = (command, item) => vscode.postMessage({ type: 'run', command, item });
+
+function selectTab(name) {
+  view.tab = name;
+  vscode.setState(view);
+  for (const button of tabButtons) {
+    const selected = button.dataset.tab === name;
+    button.setAttribute('aria-selected', String(selected));
+    button.tabIndex = selected ? 0 : -1;
+  }
+  vscode.postMessage({ type: 'tab', tab: name });
+  render();
+}
+
+function render() {
+  if (!tabs) return;
+  const focused = document.activeElement?.dataset.key;
+  const { rows, empty } = tabs[view.tab];
+  content.replaceChildren(...(rows.length ? rows.flatMap(renderRow) : [renderEmpty(empty)]));
+  if (focused) content.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+}
+
+function renderEmpty({ text, action }) {
+  const box = element('div', { className: 'empty' }, element('p', { textContent: text }));
+  if (action) box.append(element('button', { type: 'button', textContent: action.title, onclick: () => run(action.command) }));
+  return box;
+}
+
+function renderRow(row) {
+  const open = row.children && (view.toggled[row.key] ?? row.open);
+  const main = element('button', { type: 'button', className: 'main', title: row.tooltip ?? row.label });
+  main.dataset.key = row.key;
+  if (row.children) {
+    main.append(icon(open ? 'chevron-down' : 'chevron-right'));
+    main.setAttribute('aria-expanded', String(Boolean(open)));
+    main.onclick = () => {
+      view.toggled[row.key] = !open;
+      vscode.setState(view);
+      render();
+    };
+  } else if (row.click) {
+    main.onclick = () => run(row.click, row.item);
+  } else if (row.file) {
+    main.onclick = () => vscode.postMessage({ type: 'open', file: row.file });
+  }
+  if (row.icon) main.append(icon(row.icon, row.tone));
+  main.append(element('span', { className: 'label', textContent: row.label }), element('span', { className: 'note', textContent: row.note ?? '' }));
+
+  const line = element('div', { className: 'row' }, main);
+  if (row.actions) {
+    line.append(element('div', { className: 'actions' }, ...row.actions.map(({ command, title, icon: name }) => {
+      const button = element('button', { type: 'button', title, onclick: () => run(command, row.item) }, icon(name));
+      button.setAttribute('aria-label', `${title} ${row.label}`);
+      return button;
+    })));
+  }
+  // VS Code reads this to build the right-click menu and passes it to the chosen command.
+  line.dataset.vscodeContext = JSON.stringify({ ...row.item, preventDefaultContextMenuItems: true });
+  return open ? [line, element('div', { className: 'children' }, ...row.children.flatMap(renderRow))] : [line];
+}
+
+for (const button of tabButtons) button.onclick = () => selectTab(button.dataset.tab);
+document.querySelector('[role="tablist"]').onkeydown = ({ key }) => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[key];
+  if (!step) return;
+  const next = tabButtons.at((tabButtons.findIndex((b) => b.dataset.tab === view.tab) + step) % tabButtons.length);
+  selectTab(next.dataset.tab);
+  next.focus();
+};
+
+window.addEventListener('message', ({ data }) => {
+  if (data.type !== 'tabs') return;
+  tabs = data.tabs;
+  render();
+});
+
+document.body.dataset.vscodeContext = JSON.stringify({ webviewSection: 'none', preventDefaultContextMenuItems: true });
+selectTab(view.tab);
+vscode.postMessage({ type: 'ready' });

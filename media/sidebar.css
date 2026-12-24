@@ -1,0 +1,30 @@
+body { margin: 0; padding: 0; color: var(--vscode-sideBar-foreground, var(--vscode-foreground)); font: var(--vscode-font-size) var(--vscode-font-family); }
+button { padding: 0; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+:focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
+
+[role="tablist"] { position: sticky; top: 0; z-index: 1; display: flex; padding: 0 8px; background: var(--vscode-sideBar-background); border-bottom: 1px solid var(--vscode-panel-border); }
+[role="tab"] { flex: 0 1 auto; min-width: 0; padding: 8px 8px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--vscode-descriptionForeground); border-bottom: 2px solid transparent; }
+[role="tab"]:hover { color: var(--vscode-foreground); }
+[role="tab"][aria-selected="true"] { color: var(--vscode-foreground); font-weight: 600; border-color: var(--vscode-focusBorder); }
+
+#content { padding: 4px 0; }
+.row { position: relative; display: flex; align-items: center; height: 24px; padding-right: 8px; }
+.row:hover { background: var(--vscode-list-hoverBackground); }
+.main { display: flex; flex: 1; gap: 6px; align-items: center; min-width: 0; height: 100%; padding-left: 8px; text-align: left; white-space: nowrap; }
+.main:disabled { cursor: default; }
+.children .main { padding-left: 30px; }
+.label { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.note { flex: 1 1 0; min-width: 24px; overflow: hidden; font-size: .9em; text-overflow: ellipsis; opacity: .7; }
+.good { color: var(--vscode-charts-green); }
+.bad { color: var(--vscode-errorForeground); }
+.warn { color: var(--vscode-editorWarning-foreground); }
+
+.actions { display: none; gap: 2px; }
+.row:hover .actions, .row:focus-within .actions { display: flex; }
+.actions button { display: flex; padding: 3px; border-radius: 4px; }
+.actions button:hover { background: var(--vscode-toolbar-hoverBackground); }
+
+.empty { padding: 8px 16px; }
+.empty p { margin: 4px 0 12px; }
+.empty button { width: 100%; padding: 6px; color: var(--vscode-button-foreground); background: var(--vscode-button-background); border-radius: 2px; }
+.empty button:hover { background: var(--vscode-button-hoverBackground); }

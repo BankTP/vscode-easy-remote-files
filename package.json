@@ -1,0 +1,382 @@
+{
+  "name": "easy-remote-files",
+  "displayName": "Easy Remote Files",
+  "description": "JetBrains-style deployment: manage SFTP servers once, map each project to them, and upload or download from the context menu.",
+  "version": "0.11.1",
+  "publisher": "banktp",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/BankTP/vscode-easy-remote-files.git"
+  },
+  "engines": {
+    "vscode": "^1.100.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "sftp",
+    "deployment",
+    "upload",
+    "download",
+    "ssh"
+  ],
+  "icon": "media/icon.png",
+  "main": "./dist/extension.js",
+  "extensionKind": [
+    "workspace"
+  ],
+  "activationEvents": [
+    "workspaceContains:.vscode/easy-remote-files.json",
+    "workspaceContains:.vscode/sftp-deployment.json"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Folder mappings are read from the workspace, so transfers need a trusted workspace."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      {
+        "command": "easyRemoteFiles.configure",
+        "title": "Configure…",
+        "category": "Easy Remote Files",
+        "icon": "$(server-environment)"
+      },
+      {
+        "command": "easyRemoteFiles.upload",
+        "title": "Upload to Default Target",
+        "category": "Easy Remote Files",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "easyRemoteFiles.uploadTo",
+        "title": "Upload to…",
+        "category": "Easy Remote Files"
+      },
+      {
+        "command": "easyRemoteFiles.download",
+        "title": "Download from Default Target",
+        "category": "Easy Remote Files",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "easyRemoteFiles.downloadFrom",
+        "title": "Download from…",
+        "category": "Easy Remote Files"
+      },
+      {
+        "command": "easyRemoteFiles.testConnection",
+        "title": "Test Connection…",
+        "category": "Easy Remote Files",
+        "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "easyRemoteFiles.showLog",
+        "title": "Show Transfer Log",
+        "category": "Easy Remote Files",
+        "icon": "$(output)"
+      },
+      {
+        "command": "easyRemoteFiles.addServer",
+        "title": "Add Server…",
+        "category": "Easy Remote Files",
+        "icon": "$(add)"
+      },
+      {
+        "command": "easyRemoteFiles.editServer",
+        "title": "Edit Server…",
+        "category": "Easy Remote Files",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "easyRemoteFiles.duplicateServer",
+        "title": "Duplicate Server",
+        "category": "Easy Remote Files",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "easyRemoteFiles.deleteServer",
+        "title": "Delete Server…",
+        "category": "Easy Remote Files",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "easyRemoteFiles.useServer",
+        "title": "Use in This Project…",
+        "category": "Easy Remote Files",
+        "icon": "$(target)"
+      },
+      {
+        "command": "easyRemoteFiles.addTarget",
+        "title": "Add Target…",
+        "category": "Easy Remote Files",
+        "icon": "$(add)"
+      },
+      {
+        "command": "easyRemoteFiles.editTarget",
+        "title": "Edit Target…",
+        "category": "Easy Remote Files",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "easyRemoteFiles.setDefaultTarget",
+        "title": "Set as Default Target",
+        "category": "Easy Remote Files"
+      },
+      {
+        "command": "easyRemoteFiles.duplicateTarget",
+        "title": "Duplicate Target",
+        "category": "Easy Remote Files",
+        "icon": "$(copy)"
+      },
+      {
+        "command": "easyRemoteFiles.deleteTarget",
+        "title": "Delete Target…",
+        "category": "Easy Remote Files",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "easyRemoteFiles.clearTransfers",
+        "title": "Clear Transfer History",
+        "category": "Easy Remote Files",
+        "icon": "$(clear-all)"
+      }
+    ],
+    "submenus": [
+      {
+        "id": "easyRemoteFiles.menu",
+        "label": "Easy Remote Files"
+      }
+    ],
+    "menus": {
+      "explorer/context": [
+        {
+          "submenu": "easyRemoteFiles.menu",
+          "group": "6_deployment",
+          "when": "workspaceFolderCount > 0"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "easyRemoteFiles.menu",
+          "group": "6_deployment",
+          "when": "workspaceFolderCount > 0 && resourceScheme != untitled"
+        }
+      ],
+      "editor/title/context": [
+        {
+          "submenu": "easyRemoteFiles.menu",
+          "group": "6_deployment",
+          "when": "workspaceFolderCount > 0 && resourceScheme != untitled"
+        }
+      ],
+      "easyRemoteFiles.menu": [
+        {
+          "command": "easyRemoteFiles.upload",
+          "group": "1_upload@1"
+        },
+        {
+          "command": "easyRemoteFiles.uploadTo",
+          "group": "1_upload@2"
+        },
+        {
+          "command": "easyRemoteFiles.download",
+          "group": "2_download@1"
+        },
+        {
+          "command": "easyRemoteFiles.downloadFrom",
+          "group": "2_download@2"
+        },
+        {
+          "command": "easyRemoteFiles.showLog",
+          "group": "3_config@1"
+        },
+        {
+          "command": "easyRemoteFiles.configure",
+          "group": "3_config@2"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "easyRemoteFiles.addTarget",
+          "when": "view == easyRemoteFiles.sidebar && easyRemoteFiles.tab == targets && workspaceFolderCount == 1",
+          "group": "navigation@1"
+        },
+        {
+          "command": "easyRemoteFiles.addServer",
+          "when": "view == easyRemoteFiles.sidebar && easyRemoteFiles.tab == servers",
+          "group": "navigation@1"
+        },
+        {
+          "command": "easyRemoteFiles.showLog",
+          "when": "view == easyRemoteFiles.sidebar && easyRemoteFiles.tab == transfers",
+          "group": "navigation@1"
+        },
+        {
+          "command": "easyRemoteFiles.clearTransfers",
+          "when": "view == easyRemoteFiles.sidebar && easyRemoteFiles.tab == transfers",
+          "group": "navigation@2"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "easyRemoteFiles.addTarget",
+          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection == folder",
+          "group": "1_add@1"
+        },
+        {
+          "command": "easyRemoteFiles.editTarget",
+          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection == target",
+          "group": "1_target@1"
+        },
+        {
+          "command": "easyRemoteFiles.setDefaultTarget",
+          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection == target && !isDefault",
+          "group": "1_target@2"
+        },
+        {
+          "command": "easyRemoteFiles.duplicateTarget",
+          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection == target",
+          "group": "1_target@3"
+        },
+        {
+          "command": "easyRemoteFiles.deleteTarget",
+          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection == target",
+          "group": "2_delete@1"
+        },
+        {
+          "command": "easyRemoteFiles.addServer",
+          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection == group",
+          "group": "1_add@1"
+        },
+        {
+          "command": "easyRemoteFiles.useServer",
+          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection == server && workspaceFolderCount > 0",
+          "group": "1_server@1"
+        },
+        {
+          "command": "easyRemoteFiles.testConnection",
+          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection == server",
+          "group": "1_server@2"
+        },
+        {
+          "command": "easyRemoteFiles.editServer",
+          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection == server",
+          "group": "1_server@3"
+        },
+        {
+          "command": "easyRemoteFiles.duplicateServer",
+          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection == server",
+          "group": "1_server@4"
+        },
+        {
+          "command": "easyRemoteFiles.deleteServer",
+          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection == server",
+          "group": "2_delete@1"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Easy Remote Files",
+      "properties": {
+        "easyRemoteFiles.servers": {
+          "type": "array",
+          "default": [],
+          "scope": "application",
+          "markdownDescription": "Servers available in all projects. Edit them in the **Servers** list of the Easy Remote Files sidebar. Passwords are kept in the system's secret storage, never here.",
+          "items": {
+            "type": "object"
+          }
+        },
+        "easyRemoteFiles.sshConfigPath": {
+          "type": "string",
+          "default": "~/.ssh/config",
+          "scope": "machine",
+          "description": "OpenSSH client config used by servers that authenticate with \"SSH config\"."
+        },
+        "easyRemoteFiles.showLog": {
+          "type": "string",
+          "enum": [
+            "always",
+            "onError",
+            "never"
+          ],
+          "default": "always",
+          "enumDescriptions": [
+            "Open the log when a transfer starts",
+            "Open the log only when something failed",
+            "Never open the log automatically"
+          ],
+          "description": "When to open the transfer log."
+        },
+        "easyRemoteFiles.confirmOverwrite": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Ask before a download overwrites local files."
+        },
+        "sftpDeployment.servers": {
+          "type": "array",
+          "scope": "application",
+          "deprecationMessage": "Renamed to easyRemoteFiles.servers. The value is moved automatically."
+        },
+        "sftpDeployment.sshConfigPath": {
+          "type": "string",
+          "scope": "machine",
+          "deprecationMessage": "Renamed to easyRemoteFiles.sshConfigPath. The value is moved automatically."
+        },
+        "sftpDeployment.showLog": {
+          "type": "string",
+          "scope": "window",
+          "deprecationMessage": "Renamed to easyRemoteFiles.showLog. The value is moved automatically."
+        },
+        "sftpDeployment.confirmOverwrite": {
+          "type": "boolean",
+          "scope": "application",
+          "deprecationMessage": "Renamed to easyRemoteFiles.confirmOverwrite. The value is moved automatically."
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "easyRemoteFiles",
+          "title": "Easy Remote Files",
+          "icon": "media/activity.svg"
+        }
+      ]
+    },
+    "views": {
+      "easyRemoteFiles": [
+        {
+          "type": "webview",
+          "id": "easyRemoteFiles.sidebar",
+          "name": "Easy Remote Files",
+          "icon": "media/activity.svg"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "node esbuild.mjs",
+    "test": "node --test test/*.test.ts",
+    "vscode:prepublish": "npm run check && npm run build",
+    "package": "vsce package --no-dependencies --skip-license"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/ssh2": "1.15.6",
+    "@types/vscode": "1.100.0",
+    "@vscode/codicons": "0.0.45",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "ssh-config": "5.3.3",
+    "ssh2": "1.17.0",
+    "typescript": "7.1.2"
+  }
+}

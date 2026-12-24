@@ -1,0 +1,6 @@
+**
+!dist/**
+!media/**
+!README.md
+!package.json
+media/icon.svg
