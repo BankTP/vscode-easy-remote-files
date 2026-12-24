@@ -211,7 +211,7 @@ export async function saveHost(
   const moved = previous && scopeOf(previous) !== scope;
   if (moved && scope === 'project') {
     const choice = await vscode.window.showWarningMessage(
-      `Move "${previous.name}" into this project only?`,
+      `Easy Remote Files: Move "${previous.name}" into this project only?`,
       { modal: true, detail: 'Other projects that use this server will no longer see it.' },
       'Move',
     );
@@ -291,7 +291,7 @@ export async function saveTarget(
 /** Deletes a target after confirmation. Returns false when the user keeps it. */
 export async function deleteTarget(folder: vscode.WorkspaceFolder, name: string): Promise<boolean> {
   const choice = await vscode.window.showWarningMessage(
-    `Delete the target "${name}" from this project?`,
+    `Easy Remote Files: Delete the target "${name}" from this project?`,
     { modal: true, detail: 'Its roots and mappings are deleted. The server stays in the Servers list, and no files are deleted.' },
     'Delete',
   );
@@ -320,7 +320,7 @@ export async function deleteHost(host: Host, store: SecretStore, folder: vscode.
   const project = projectFolder && (await readProject(projectFolder));
   const users = project?.targets.filter((t) => t.server === host.id).map((t) => `"${t.name}"`) ?? [];
   const choice = await vscode.window.showWarningMessage(
-    `Delete the server "${host.name}"?`,
+    `Easy Remote Files: Delete the server "${host.name}"?`,
     {
       modal: true,
       detail: [

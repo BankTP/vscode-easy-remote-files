@@ -4,6 +4,7 @@ import { CancelledError, type Session } from './connection.ts';
 import { Connector } from './connector.ts';
 import { TransferHistory, type TransferRecord } from './history.ts';
 import { excludeFilter, PathMapper } from './mapping.ts';
+import { activeFile, OnSaveMarks, OnSaveRules, OnSaveUploads } from './onSave.ts';
 import { ConfigPanel, type Focus } from './panel.ts';
 import { Sidebar, type ItemRef } from './sidebar.ts';
 import { DefaultTargetItem } from './statusBar.ts';
@@ -21,7 +22,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   }
   const secrets = new SecretStore(context.secrets);
   const connector = new Connector(context, log);
-  const configure = (focus: Focus) => ConfigPanel.show(context, connector, secrets, focus);
+  const state = new ProjectState();
+  const onSave = new OnSaveRules(context.workspaceState, state);
+  const configure = (focus: Focus) => ConfigPanel.show(context, { connector, secrets, onSave }, focus);
   // Sidebar commands name their item; from the command palette they ask for one.
   const chooseServer = async (item: ItemRef | undefined, placeHolder: string) => {
     if (!item?.id) return pickServer(placeHolder, await listHosts(currentFolder()));
@@ -31,9 +34,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const targets = await listTargets(folderOf(item) ?? openFolder());
     return item?.id ? found(targets.find((t) => t.target.name === item.id)) : pickTarget(placeHolder, targets);
   };
-  const state = new ProjectState();
   const history = new TransferHistory();
-  const transfers = new Transfers(connector, secrets, history, configure);
+  const uploads = new OnSaveUploads(onSave, connector, secrets, history);
+  const marks = new OnSaveMarks(onSave, uploads);
+  const transfers = new Transfers(connector, secrets, history, uploads, configure);
 
   const command = (name: string, run: (...args: any[]) => unknown) =>
     vscode.commands.registerCommand(`${SECTION}.${name}`, async (...args) => {
@@ -45,12 +49,35 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         void vscode.window.showErrorMessage(`Easy Remote Files: ${(e as Error).message}`);
       }
     });
+  const turnOn = async (uri?: vscode.Uri, all?: vscode.Uri[]) => {
+    const { folder, uris } = selectedFiles(uri, all);
+    const targets = await listTargets(folder);
+    const node = defaultTarget(targets) ?? (await pickTarget('Upload on save to…', targets));
+    if (!node) return;
+    const { name } = node.target;
+    const before = onSave.selection(folder, name).mode;
+    const { on } = await onSave.turnOn(node, uris);
+    await ConfigPanel.refresh();
+    if (before !== 'off') return;
+    const others = on.length - uris.length;
+    void vscode.window.showInformationMessage(
+      `Easy Remote Files: Upload on save is now on for ${name}: ${uris.map((u) => vscode.workspace.asRelativePath(u)).join(', ')}${others > 0 ? ` and ${others} selected before` : ''}.`,
+    );
+  };
+  const turnOff = async (uri?: vscode.Uri, all?: vscode.Uri[]) => {
+    const { folder, uris } = selectedFiles(uri, all);
+    await onSave.turnOff(folder, uris);
+    await ConfigPanel.refresh();
+  };
   context.subscriptions.push(
     log,
     history,
     state,
     new DefaultTargetItem(state),
-    new Sidebar(context.extensionUri, state, history),
+    onSave,
+    uploads,
+    marks,
+    new Sidebar(context.extensionUri, onSave, history),
     command('configure', () => configure({})),
     command('showLog', () => log.show(true)),
     command('clearTransfers', () => history.clear()),
@@ -98,7 +125,30 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
     command('deleteTarget', async (item?: ItemRef) => {
       const node = await chooseTarget(item, 'Delete…');
-      if (node && (await deleteTarget(node.folder, node.target.name))) await ConfigPanel.refresh();
+      if (!node || !(await deleteTarget(node.folder, node.target.name))) return;
+      await onSave.removeTarget(node.folder, node.target.name);
+      await ConfigPanel.refresh();
+    }),
+
+    command('turnOnUploadOnSave', turnOn),
+    command('turnOffUploadOnSave', turnOff),
+    // The buttons above the editor: the same commands, with a hint that names the extension.
+    command('turnOnUploadOnSaveButton', turnOn),
+    command('turnOffUploadOnSaveButton', turnOff),
+    command('turnOffUploadOnSaveUploaded', turnOff),
+    command('uploadOnSaveFailed', async (uri?: vscode.Uri) => {
+      const { uris: [file] } = selectedFiles(uri);
+      const failure = marks.failure(file);
+      if (!failure) return;
+      const choice = await vscode.window.showErrorMessage(
+        `Easy Remote Files: ${vscode.workspace.asRelativePath(file)} was not uploaded to ${failure.target}: ${failure.reason}`,
+        'Try Again',
+        'Show Log',
+        'Turn Off Upload on Save',
+      );
+      if (choice === 'Try Again') await uploads.retry(file);
+      if (choice === 'Show Log') log.show(true);
+      if (choice === 'Turn Off Upload on Save') await turnOff(file);
     }),
 
     command('upload', (uri?: vscode.Uri, all?: vscode.Uri[]) => transfers.start('upload', false, uri, all)),
@@ -123,9 +173,24 @@ function openFolder(): vscode.WorkspaceFolder {
   return folder;
 }
 
+/** The files a menu command was used on, or the open file. */
+function selectedFiles(uri?: vscode.Uri, all?: vscode.Uri[]): { folder: vscode.WorkspaceFolder; uris: vscode.Uri[] } {
+  // The editor menus pass other values as a second argument, so only a list of URIs counts.
+  const several = Array.isArray(all) && all.length > 0 && all.every((u) => u instanceof vscode.Uri);
+  const active = uri instanceof vscode.Uri ? uri : activeFile();
+  const uris = several ? all : active ? [active] : [];
+  if (!uris.length) throw new Error('Select a file or folder first');
+
+  const folder = vscode.workspace.getWorkspaceFolder(uris[0]);
+  if (!folder || uris.some((u) => u.scheme !== 'file' || vscode.workspace.getWorkspaceFolder(u) !== folder)) {
+    throw new Error('Files must be on disk and belong to one workspace folder');
+  }
+  return { folder, uris };
+}
+
 async function pickServer(placeHolder: string, servers: Host[]): Promise<Host | undefined> {
   if (!servers.length) {
-    const choice = await vscode.window.showInformationMessage('No server is configured yet.', 'Add Server…');
+    const choice = await vscode.window.showInformationMessage('Easy Remote Files: No server is configured yet.', 'Add Server…');
     if (choice) await vscode.commands.executeCommand(`${SECTION}.addServer`);
     return undefined;
   }
@@ -134,12 +199,12 @@ async function pickServer(placeHolder: string, servers: Host[]): Promise<Host | 
     description: `${serverAddress(server)} · ${server.folder ? 'only in this project' : 'all projects'}`,
     server,
   }));
-  return (await vscode.window.showQuickPick(items, { placeHolder, matchOnDescription: true }))?.server;
+  return (await vscode.window.showQuickPick(items, { title: 'Easy Remote Files', placeHolder, matchOnDescription: true }))?.server;
 }
 
 async function pickTarget(placeHolder: string, targets: TargetNode[]): Promise<TargetNode | undefined> {
   if (!targets.length) {
-    const choice = await vscode.window.showInformationMessage('This project has no target yet. A target says which server and folder the project goes to.', 'Add Target…');
+    const choice = await vscode.window.showInformationMessage('Easy Remote Files: This project has no target yet. A target says which server and folder the project goes to.', 'Add Target…');
     if (choice) await vscode.commands.executeCommand(`${SECTION}.addTarget`);
     return undefined;
   }
@@ -149,39 +214,32 @@ async function pickTarget(placeHolder: string, targets: TargetNode[]): Promise<T
     detail: `${node.server ? `${node.server.name} (${serverAddress(node.server)})` : 'server not found'} · ${node.target.remoteRoot}`,
     node,
   }));
-  return (await vscode.window.showQuickPick(items, { placeHolder, matchOnDetail: true }))?.node;
+  return (await vscode.window.showQuickPick(items, { title: 'Easy Remote Files', placeHolder, matchOnDetail: true }))?.node;
 }
 
 class Transfers {
   private readonly connector: Connector;
   private readonly secrets: SecretStore;
   private readonly history: TransferHistory;
+  private readonly onSave: OnSaveUploads;
   private readonly configure: (focus: Focus) => void;
 
-  constructor(connector: Connector, secrets: SecretStore, history: TransferHistory, configure: (focus: Focus) => void) {
+  constructor(connector: Connector, secrets: SecretStore, history: TransferHistory, onSave: OnSaveUploads, configure: (focus: Focus) => void) {
     this.connector = connector;
     this.secrets = secrets;
     this.history = history;
+    this.onSave = onSave;
     this.configure = configure;
   }
 
   async start(direction: Direction, choose: boolean, uri?: vscode.Uri, all?: vscode.Uri[]): Promise<void> {
-    // The editor menus pass other values as a second argument, so only a list of URIs counts.
-    const several = Array.isArray(all) && all.length > 0 && all.every((u) => u instanceof vscode.Uri);
-    const active = uri instanceof vscode.Uri ? uri : vscode.window.activeTextEditor?.document.uri;
-    const uris = several ? all : active ? [active] : [];
-    if (!uris.length) throw new Error('Select a file or folder first');
-
-    const folder = vscode.workspace.getWorkspaceFolder(uris[0]);
-    if (!folder || uris.some((u) => u.scheme !== 'file' || vscode.workspace.getWorkspaceFolder(u) !== folder)) {
-      throw new Error('Files must be on disk and belong to one workspace folder');
-    }
+    const { folder, uris } = selectedFiles(uri, all);
     const targets = await listTargets(folder);
     const preset = defaultTarget(targets);
     const node = !choose && preset ? preset : await pickTarget(direction === 'upload' ? 'Upload to…' : 'Download from…', targets);
     if (!node) return;
     if (!node.server) {
-      const choice = await vscode.window.showWarningMessage(`The server of "${node.target.name}" was deleted. Choose another one.`, 'Configure…');
+      const choice = await vscode.window.showWarningMessage(`Easy Remote Files: The server of "${node.target.name}" was deleted. Choose another one.`, 'Configure…');
       if (choice) this.configure({ page: 'project', targetName: node.target.name, folder });
       return;
     }
@@ -201,9 +259,9 @@ class Transfers {
     const record = this.history.start(title, direction);
     let session: Session | undefined;
     try {
-      if (direction === 'upload') await saveOpenFiles(paths);
+      if (direction === 'upload') await saveOpenFiles(paths, (doc) => this.onSave.saveFor(node, doc));
       const outcome = await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title, cancellable: true },
+        { location: vscode.ProgressLocation.Notification, title: `Easy Remote Files: ${title}`, cancellable: true },
         async (progress, token) => {
           const abort = new AbortController();
           token.onCancellationRequested(() => {
@@ -230,7 +288,10 @@ class Transfers {
           const result = await (direction === 'upload' ? upload : download)(plan, fs, {
             log,
             signal: abort.signal,
-            onFile: (job, error) => record.file(job, error),
+            onFile: (job, error) => {
+              record.file(job, error);
+              if (direction === 'upload') this.onSave.report(node, job.local, error);
+            },
             onProgress: (done, total, job) => {
               progress.report({
                 message: `${done + 1}/${total} ${vscode.workspace.asRelativePath(job.local)}`,
@@ -253,7 +314,7 @@ class Transfers {
       record.finish('failed', 'failed');
       log.error(`── ${title}: FAILED. ${(e as Error).message}`);
       if (showLog === 'onError') log.show(true);
-      const choice = await vscode.window.showErrorMessage(`${title} failed: ${(e as Error).message}`, 'Show Log', 'Configure…');
+      const choice = await vscode.window.showErrorMessage(`Easy Remote Files: ${title} failed: ${(e as Error).message}`, 'Show Log', 'Configure…');
       if (choice === 'Show Log') log.show(true);
       if (choice === 'Configure…') this.configure({ page: 'servers', serverId: server.id, folder: node.folder });
     } finally {
@@ -273,17 +334,17 @@ class Transfers {
     const show = (choice?: string) => void (choice && log.show(true));
     if (result.cancelled) {
       log.warn(`── ${title}: cancelled. ${summary}`);
-      vscode.window.showWarningMessage(`${title} cancelled: ${counts}`, 'Show Log').then(show);
+      vscode.window.showWarningMessage(`Easy Remote Files: ${title} cancelled: ${counts}`, 'Show Log').then(show);
     } else if (result.failed) {
       log.error(`── ${title}: finished with errors. ${summary}`);
       if (showLog === 'onError') log.show(true);
-      vscode.window.showErrorMessage(`${title}: ${counts}`, 'Show Log').then(show);
+      vscode.window.showErrorMessage(`Easy Remote Files: ${title}: ${counts}`, 'Show Log').then(show);
     } else if (!result.ok && !plan.dirs.length) {
       log.warn(`── ${title}: nothing to transfer. ${summary}`);
-      vscode.window.showWarningMessage(`${title}: nothing to transfer, ${counts}`, 'Show Log').then(show);
+      vscode.window.showWarningMessage(`Easy Remote Files: ${title}: nothing to transfer, ${counts}`, 'Show Log').then(show);
     } else {
       log.info(`── ${title}: succeeded. ${summary}`);
-      vscode.window.showInformationMessage(`${title}: ${counts}`, 'Show Log').then(show);
+      vscode.window.showInformationMessage(`Easy Remote Files: ${title}: ${counts}`, 'Show Log').then(show);
     }
   }
 }
@@ -293,11 +354,11 @@ function dirtyDocuments(): vscode.TextDocument[] {
 }
 
 /** Saves edited files that are about to be uploaded, so the server gets what the editor shows. */
-async function saveOpenFiles(paths: string[]): Promise<void> {
+async function saveOpenFiles(paths: string[], save: (doc: vscode.TextDocument) => Promise<boolean>): Promise<void> {
   for (const doc of dirtyDocuments()) {
     const file = doc.uri.fsPath;
     if (!paths.some((p) => file === p || file.startsWith(p + (p.includes('\\') ? '\\' : '/')))) continue;
-    if (!(await doc.save())) throw new Error(`Could not save ${file} before uploading`);
+    if (!(await save(doc))) throw new Error(`Could not save ${file} before uploading`);
   }
 }
 
@@ -325,7 +386,7 @@ async function confirmOverwrite(plan: Plan, serverName: string): Promise<void> {
   if (!existing.length) return;
   const listed = existing.slice(0, 10).join('\n') + (existing.length > 10 ? `\n… and ${existing.length - 10} more` : '');
   const choice = await vscode.window.showWarningMessage(
-    `Overwrite ${existing.length} local file(s) with the version from ${serverName}?`,
+    `Easy Remote Files: Overwrite ${existing.length} local file(s) with the version from ${serverName}?`,
     { modal: true, detail: listed },
     'Overwrite',
     "Overwrite, Don't Ask Again",

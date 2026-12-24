@@ -11,7 +11,7 @@ const ui: ConnectUi = {
   async confirmHostKey({ host, port, type, fingerprint, changed }) {
     const accept = changed ? 'Trust New Key' : 'Trust and Connect';
     const choice = await vscode.window.showWarningMessage(
-      changed ? `The host key of ${host}:${port} has CHANGED` : `Unknown host ${host}:${port}`,
+      changed ? `Easy Remote Files: the host key of ${host}:${port} has CHANGED` : `Easy Remote Files: unknown host ${host}:${port}`,
       {
         modal: true,
         detail: `${type}\n${fingerprint}\n\n${changed
