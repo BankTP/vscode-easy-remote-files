@@ -1,7 +1,9 @@
 import * as vscode from 'vscode';
 import { getSharedServers, PROJECT_FILE, readProject, SECTION, type Host } from './config.ts';
 import type { TransferHistory, TransferRecord } from './history.ts';
-import { listTargets, serverAddress, type ProjectState, type TargetNode } from './targets.ts';
+import type { OnSaveRules } from './onSave.ts';
+import { listTargets, serverAddress, type TargetNode } from './targets.ts';
+import type { Selection } from './selection.ts';
 import { page } from './webview.ts';
 
 /**
@@ -61,18 +63,21 @@ const VIEW = `${SECTION}.sidebar`;
 /** The sidebar: targets, servers and transfers as tabs. Remote folders can later become children of a server. */
 export class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
   private readonly extension: vscode.Uri;
+  private readonly onSave: OnSaveRules;
   private readonly history: TransferHistory;
   private readonly disposables: vscode.Disposable[];
   private view: vscode.WebviewView | undefined;
   /** Counts updates, so that a slow one never overwrites a newer one. */
   private latest = 0;
 
-  constructor(extension: vscode.Uri, state: ProjectState, history: TransferHistory) {
+  constructor(extension: vscode.Uri, onSave: OnSaveRules, history: TransferHistory) {
     this.extension = extension;
+    this.onSave = onSave;
     this.history = history;
     this.disposables = [
       vscode.window.registerWebviewViewProvider(VIEW, this, { webviewOptions: { retainContextWhenHidden: true } }),
-      state.onDidChange(() => this.update()),
+      // Also fires after every change of the servers and targets.
+      onSave.onDidChange(() => this.update()),
       history.onDidChange(() => this.update()),
     ];
   }
@@ -108,7 +113,7 @@ export class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
   private async update(): Promise<void> {
     if (!this.view) return;
     const run = ++this.latest;
-    const tabs = { targets: await targetsTab(), servers: await serversTab(), transfers: transfersTab(this.history) };
+    const tabs = { targets: await targetsTab(this.onSave), servers: await serversTab(), transfers: transfersTab(this.history) };
     if (run === this.latest) void this.view?.webview.postMessage({ type: 'tabs', tabs });
   }
 
@@ -119,11 +124,11 @@ export class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
 
 const problem = (key: string, error: unknown): Row => ({ key, label: (error as Error).message, tooltip: (error as Error).message, icon: 'warning', tone: 'warn' });
 
-async function targetsTab(): Promise<Tab> {
+async function targetsTab(onSave: OnSaveRules): Promise<Tab> {
   const folders = vscode.workspace.workspaceFolders ?? [];
   const lists = await Promise.all(folders.map(async (folder) => {
     const uri = folder.uri.toString();
-    const rows = await listTargets(folder).then((targets) => targets.map(targetRow), (e) => [problem(`error ${uri}`, e)]);
+    const rows = await listTargets(folder).then((targets) => targets.map((node) => targetRow(node, onSave.selection(folder, node.target.name))), (e) => [problem(`error ${uri}`, e)]);
     return { folder, uri, rows };
   }));
   return {
@@ -145,13 +150,14 @@ async function targetsTab(): Promise<Tab> {
   };
 }
 
-function targetRow({ folder, target, server, isDefault }: TargetNode): Row {
+function targetRow({ folder, target, server, isDefault }: TargetNode, { mode, on }: Selection): Row {
   const uri = folder.uri.toString();
+  const uploads = { off: '', selected: on.length ? `↑ ${on.length} selected` : '', all: '↑ all files' }[mode];
   return {
     key: `${uri} ${target.name}`,
     label: target.name,
-    note: [isDefault ? 'default' : '', server?.name ?? 'server not found', target.remoteRoot].filter(Boolean).join(' · '),
-    tooltip: [target.name, server ? `${server.name}: ${serverAddress(server)}` : 'Its server was deleted. Choose another one.', `Server root: ${target.remoteRoot}`].join('\n'),
+    note: [isDefault ? 'default' : '', uploads, server?.name ?? 'server not found', target.remoteRoot].filter(Boolean).join(' · '),
+    tooltip: [target.name, server ? `${server.name}: ${serverAddress(server)}` : 'Its server was deleted. Choose another one.', `Server root: ${target.remoteRoot}`, `Upload on save: ${{ off: 'off', selected: 'selected files', all: 'all mapped files' }[mode]}`].join('\n'),
     icon: server ? 'target' : 'warning',
     tone: server ? (isDefault ? 'good' : undefined) : 'warn',
     item: { webviewSection: 'target', folder: uri, id: target.name, isDefault },

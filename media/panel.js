@@ -14,51 +14,45 @@ let newScope = 'shared';
 let targetName;
 /** Forms with unsaved edits. */
 const dirty = { servers: false, project: false };
+/** What the open target uploads on save. */
+let onSave;
+/** Set once it was edited in the form; until then changes made from the menus are shown. */
+let onSaveEdited = false;
 
 const folderName = () => state.folders.find((f) => f.uri === state.folder)?.name ?? '';
 
 function showPage(name) {
   page = name;
-  for (const tab of document.querySelectorAll('[role="tab"]')) {
-    const active = tab.dataset.page === name;
-    tab.setAttribute('aria-selected', String(active));
-    $(`page-${tab.dataset.page}`).hidden = !active;
-  }
+  for (const id of ['servers', 'project']) $(`page-${id}`).hidden = id !== name;
+  showTitle();
 }
 
-function listItem({ label, note, current, open }) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.textContent = label;
-  button.title = label;
-  if (note) button.append(Object.assign(document.createElement('small'), { textContent: note }));
-  button.setAttribute('aria-current', String(current));
-  button.onclick = () => current || open();
-  const li = document.createElement('li');
-  li.append(button);
-  return li;
+/** Says what is open. Items are chosen and added in the sidebar. */
+function showTitle() {
+  if (!state) return;
+  const folder = state.folders.length > 1 ? folderName() : '';
+  let title;
+  let kind;
+  if (page === 'servers') {
+    const server = state.servers.find((s) => s.id === serverId);
+    title = server?.name ?? (serverId === '' ? 'New server' : 'Servers');
+    kind = server ? ['Server', server.scope === 'project' ? `only in ${folderName()}` : 'all projects'] : [];
+  } else {
+    title = targetName || (targetName === '' ? 'New target' : 'Targets');
+    kind = [targetName ? 'Target' : '', targetName && targetName === state.project?.defaultTarget ? 'default' : '', folder];
+  }
+  $('title').textContent = title;
+  $('kind').textContent = kind.filter(Boolean).join(' · ');
 }
 
 // Servers
 
 const blankServer = () => ({ id: '', name: '', scope: newScope, auth: 'password', host: '', port: 22, username: '', keyPath: '', sshHost: '' });
 
-function renderServers() {
-  const items = [...state.servers];
-  if (serverId === '') items.push({ id: '', name: 'New server', scope: newScope });
-  const group = (scope, title) => {
-    const own = items.filter((i) => i.scope === scope);
-    if (!own.length) return [];
-    const heading = Object.assign(document.createElement('li'), { className: 'group', textContent: title });
-    return [heading, ...own.map(({ id, name }) => listItem({ label: name, current: id === serverId, open: () => openServer(id) }))];
-  };
-  $('servers').replaceChildren(...group('shared', 'All projects'), ...group('project', `Only in ${folderName()}`));
-}
-
 function openServer(id) {
   serverId = id;
   dirty.servers = false;
-  renderServers();
+  showTitle();
   $('serverForm').hidden = id === undefined;
   $('noServer').hidden = id !== undefined;
   if (id === undefined) return;
@@ -109,29 +103,15 @@ function serverDraft() {
 
 // Targets of this project
 
-function renderTargets() {
-  const { project } = state;
-  const items = (project?.targets ?? []).map(({ name, server }) => listItem({
-    label: name,
-    note: [name === project.defaultTarget ? 'default' : '', state.servers.some((s) => s.id === server) ? '' : 'server not found'].filter(Boolean).join(', '),
-    current: name === targetName,
-    open: () => openTarget(name),
-  }));
-  if (targetName === '') items.push(listItem({ label: 'New target', current: true }));
-  $('targets').replaceChildren(...items);
-  $('folder').hidden = state.folders.length < 2;
-  $('folder').replaceChildren(...state.folders.map((f) => new Option(f.name, f.uri, false, f.uri === state.folder)));
-  $('addTarget').disabled = !project;
-}
-
 function openTarget(name, preselect) {
   const { project } = state;
   targetName = name;
   dirty.project = false;
-  renderTargets();
+  showTitle();
   $('targetForm').hidden = name === undefined;
   $('noTarget').hidden = name !== undefined;
-  $('noTarget').textContent = project
+  $('addTarget').hidden = !project;
+  $('noTarget').firstChild.textContent = project
     ? 'Add a target to choose the server and folder this project goes to.'
     : 'Open a folder to choose where it is uploaded.';
   if (name === undefined) return;
@@ -143,6 +123,8 @@ function openTarget(name, preselect) {
   for (const m of target.mappings.length ? target.mappings : [{ local: '/', remote: '/' }]) addRow(m);
   $('exclude').value = project.exclude.join('\n');
   $('isDefault').checked = name ? project.defaultTarget === name : !project.defaultTarget;
+  onSaveEdited = false;
+  loadOnSave();
   $('deleteTarget').hidden = name === '';
   showLocalRoot();
   showResult('project', '');
@@ -162,7 +144,9 @@ function renderServerChoice(wanted) {
 
 /** A target without a name of its own is called after its server. */
 function showTargetName() {
-  $('targetName').placeholder = state.servers.find((s) => s.id === $('targetServer').value)?.name ?? '';
+  const server = state.servers.find((s) => s.id === $('targetServer').value);
+  $('targetName').placeholder = server?.name ?? '';
+  $('editServer').textContent = server ? 'Edit Server…' : 'Add Server…';
 }
 
 let rowCount = 0;
@@ -193,6 +177,42 @@ function addRow({ local, remote }) {
   rowCount++;
 }
 
+function loadOnSave() {
+  onSave = structuredClone(state.onSave[targetName] ?? { mode: 'off', on: [], off: [] });
+  showOnSave();
+}
+
+function editOnSave(change) {
+  onSave = { ...onSave, ...change };
+  onSaveEdited = true;
+  dirty.project = true;
+  showOnSave();
+}
+
+function showOnSave() {
+  const { mode, on, off } = onSave;
+  for (const radio of document.querySelectorAll('[name="onSaveMode"]')) radio.checked = radio.value === mode;
+  $('onSaveList').hidden = mode === 'off';
+  $('onSaveAdd').hidden = mode !== 'selected';
+  const line = (list, path) => {
+    const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'secondary', textContent: 'Remove' });
+    const label = path || 'The whole project';
+    remove.setAttribute('aria-label', `Remove ${label}`);
+    remove.onclick = () => editOnSave({ [list]: onSave[list].filter((p) => p !== path) });
+    const text = Object.assign(document.createElement('span'), { textContent: label, title: label });
+    if (list === 'off') text.append(Object.assign(document.createElement('small'), { textContent: 'turned off' }));
+    const row = Object.assign(document.createElement('div'), { className: 'path' });
+    row.append(text, remove);
+    return row;
+  };
+  // With all files on, only the exceptions matter.
+  const rows = [...(mode === 'selected' ? on : []).map((p) => line('on', p)), ...off.map((p) => line('off', p))];
+  if (mode === 'selected' && !rows.length) {
+    rows.push(Object.assign(document.createElement('p'), { className: 'hint', textContent: 'Nothing selected yet. Add files here, or right-click them in the file list and choose Turn On Upload on Save.' }));
+  }
+  $('onSavePaths').replaceChildren(...rows);
+}
+
 function showLocalRoot() {
   const relative = $('localRoot').value.replace(/^[\\/]+/, '');
   $('localRootFull').textContent = state.folderPath ? [state.folderPath, relative].filter(Boolean).join('/') : '';
@@ -216,6 +236,7 @@ function targetDraft() {
     target: target(),
     isDefault: $('isDefault').checked,
     exclude: $('exclude').value.split('\n').map((s) => s.trim()).filter(Boolean),
+    onSave: onSaveEdited ? onSave : undefined,
   };
 }
 
@@ -245,34 +266,39 @@ function done(text = '', kind = '') {
 function applyState(data) {
   const { focus } = data;
   // Opened without a page: start with the project once there is a server to choose.
-  if (!state && data.project && data.servers.length) focus.page ??= 'project';
+  if (!state) focus.page ??= data.project && data.servers.length ? 'project' : 'servers';
+  const before = state;
   state = data;
   done();
   $('sshHosts').replaceChildren(...data.sshHosts.map((h) => new Option(h, h)));
 
   // Unsaved edits stay, unless this message opens something else in that form.
-  if (focus.page === 'servers' || !dirty.servers) {
-    newScope = focus.scope ?? 'shared';
-    const ids = data.servers.map((s) => s.id);
-    openServer([focus.serverId, serverId, ids[0]].find((id) => id === '' || ids.includes(id)));
-  } else {
-    renderServers();
+  const ids = data.servers.map((s) => s.id);
+  const names = data.project?.targets.map((t) => t.name) ?? [];
+  const sameFolder = data.folder === before?.folder;
+  const gone = page === 'servers' ? serverId && !ids.includes(serverId) : targetName && !names.includes(targetName);
+  if (before && !focus.page && gone) return post('close');
+
+  const wantedServer = focus.page === 'servers' ? focus.serverId ?? ids[0] : serverId;
+  const newScopeWanted = focus.scope ?? 'shared';
+  if (!dirty.servers || focus.saved || wantedServer !== serverId || (serverId === '' && focus.page === 'servers' && newScopeWanted !== newScope)) {
+    if (focus.page === 'servers') newScope = newScopeWanted;
+    openServer(wantedServer === '' || ids.includes(wantedServer) ? wantedServer : undefined);
   }
-  if (focus.page === 'project' || !dirty.project) {
-    const names = data.project?.targets.map((t) => t.name) ?? [];
-    const wanted = [focus.targetName, targetName, names[0]].find((name) => (name === '' && data.project) || names.includes(name));
-    openTarget(wanted, focus.targetServer);
+  const first = names.includes(data.project?.defaultTarget) ? data.project.defaultTarget : names[0];
+  const wantedTarget = focus.page === 'project' ? focus.targetName ?? first : targetName;
+  if (!dirty.project || focus.saved || wantedTarget !== targetName || !sameFolder || focus.targetServer) {
+    openTarget((wantedTarget === '' && data.project) || names.includes(wantedTarget) ? wantedTarget : undefined, focus.targetServer);
   } else {
-    renderTargets();
     renderServerChoice($('targetServer').value);
+    if (!onSaveEdited) loadOnSave();
   }
-  if (focus.page) showPage(focus.page);
+  showPage(focus.page ?? page);
   if (focus.rename) $(page === 'servers' ? 'name' : 'targetName').select();
   if (focus.test) $('testServer').click();
 }
 
 for (const [name, form] of Object.entries(forms)) form.addEventListener('input', () => (dirty[name] = true));
-for (const tab of document.querySelectorAll('[role="tab"]')) tab.onclick = () => showPage(tab.dataset.page);
 
 $('addServer').onclick = () => { newScope = 'shared'; openServer(''); $('name').focus(); };
 $('serverForm').onsubmit = (e) => { e.preventDefault(); request('saveServer', { draft: serverDraft() }, 'Saving…'); };
@@ -284,17 +310,23 @@ $('auth').onchange = showAuth;
 $('sshHost').oninput = showAuth;
 $('browseKey').onclick = () => post('browseKey');
 
-$('folder').onchange = () => post('folder', { folder: $('folder').value });
 $('addTarget').onclick = () => { openTarget(''); $('targetServer').focus(); };
 $('targetForm').onsubmit = (e) => { e.preventDefault(); request('saveTarget', { draft: targetDraft() }, 'Saving…'); };
 $('testTarget').onclick = () => request('testTarget', { target: target() }, 'Connecting…');
 $('browseRemote').onclick = () => request('browseRemote', { target: target() }, 'Connecting…');
 $('detectRemote').onclick = () => request('detectRemote', { target: target() }, 'Connecting…');
 $('deleteTarget').onclick = () => post('deleteTarget', { name: targetName });
-$('manageServers').onclick = () => showPage('servers');
+$('editServer').onclick = () => {
+  const id = $('targetServer').value;
+  openServer(state.servers.some((s) => s.id === id) ? id : '');
+  showPage('servers');
+};
 $('targetServer').onchange = showTargetName;
 $('localRoot').oninput = showLocalRoot;
 $('browseLocalRoot').onclick = () => post('browseLocal', { field: 'localRoot', base: '' });
+for (const radio of document.querySelectorAll('[name="onSaveMode"]')) radio.onchange = () => editOnSave({ mode: radio.value });
+$('addOnSaveFiles').onclick = () => post('browseOnSave', { kind: 'files' });
+$('addOnSaveFolder').onclick = () => post('browseOnSave', { kind: 'folder' });
 $('addRow').onclick = () => { addRow({ local: '', remote: '' }); $('rows').lastChild.querySelector('input').focus(); };
 
 window.addEventListener('message', ({ data }) => {
@@ -319,6 +351,9 @@ window.addEventListener('message', ({ data }) => {
       $(data.field).value = data.field === 'localRoot' ? data.path : `/${data.path}`;
       dirty.project = true;
       showLocalRoot();
+      break;
+    case 'onSavePaths':
+      editOnSave({ on: [...new Set([...onSave.on, ...data.paths])], off: onSave.off.filter((p) => !data.paths.includes(p)) });
       break;
     case 'sshPreview':
       if (data.host === $('sshHost').value) $('sshPreview').textContent = data.text ? `→ ${data.text}` : `Hosts are read from ${state.sshConfigPath}`;

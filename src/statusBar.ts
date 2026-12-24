@@ -10,7 +10,7 @@ export class DefaultTargetItem implements vscode.Disposable {
   private latest = 0;
 
   constructor(state: ProjectState) {
-    this.item.name = 'Default Target';
+    this.item.name = 'Easy Remote Files: Default Target';
     this.item.command = `${SECTION}.setDefaultTarget`;
     this.disposables = [
       this.item,
@@ -36,6 +36,7 @@ export class DefaultTargetItem implements vscode.Disposable {
     } else {
       this.item.text = `${node.server ? '$(target)' : '$(warning)'} ${node.target.name}`;
       this.item.tooltip = [
+        'Easy Remote Files',
         `Default target: ${node.target.name}`,
         node.server ? `${node.server.name} (${serverAddress(node.server)})` : 'Server not found',
         node.target.remoteRoot,

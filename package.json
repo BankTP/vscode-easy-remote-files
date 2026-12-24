@@ -2,7 +2,7 @@
   "name": "easy-remote-files",
   "displayName": "Easy Remote Files",
   "description": "JetBrains-style deployment: manage SFTP servers once, map each project to them, and upload or download from the context menu.",
-  "version": "0.11.1",
+  "version": "0.12.5",
   "publisher": "banktp",
   "private": true,
   "repository": {
@@ -67,6 +67,48 @@
         "command": "easyRemoteFiles.downloadFrom",
         "title": "Download from…",
         "category": "Easy Remote Files"
+      },
+      {
+        "command": "easyRemoteFiles.turnOnUploadOnSave",
+        "title": "Turn On Upload on Save",
+        "category": "Easy Remote Files"
+      },
+      {
+        "command": "easyRemoteFiles.turnOffUploadOnSave",
+        "title": "Turn Off Upload on Save",
+        "category": "Easy Remote Files"
+      },
+      {
+        "command": "easyRemoteFiles.turnOnUploadOnSaveButton",
+        "title": "Easy Remote Files: upload on save is off. Click to turn on",
+        "icon": {
+          "light": "media/save-off.svg",
+          "dark": "media/save-off.svg"
+        }
+      },
+      {
+        "command": "easyRemoteFiles.turnOffUploadOnSaveButton",
+        "title": "Easy Remote Files: uploads on save. Click to turn off",
+        "icon": {
+          "light": "media/save-on.svg",
+          "dark": "media/save-on.svg"
+        }
+      },
+      {
+        "command": "easyRemoteFiles.turnOffUploadOnSaveUploaded",
+        "title": "Easy Remote Files: uploaded. Click to turn off upload on save",
+        "icon": {
+          "light": "media/save-uploaded.svg",
+          "dark": "media/save-uploaded.svg"
+        }
+      },
+      {
+        "command": "easyRemoteFiles.uploadOnSaveFailed",
+        "title": "Easy Remote Files: upload failed. Click to see why",
+        "icon": {
+          "light": "media/save-failed.svg",
+          "dark": "media/save-failed.svg"
+        }
       },
       {
         "command": "easyRemoteFiles.testConnection",
@@ -174,6 +216,28 @@
           "when": "workspaceFolderCount > 0 && resourceScheme != untitled"
         }
       ],
+      "editor/title": [
+        {
+          "command": "easyRemoteFiles.turnOnUploadOnSaveButton",
+          "when": "resourceScheme == file && easyRemoteFiles.hasTargets && resourcePath not in easyRemoteFiles.onSave",
+          "group": "navigation@90"
+        },
+        {
+          "command": "easyRemoteFiles.turnOffUploadOnSaveButton",
+          "when": "resourceScheme == file && easyRemoteFiles.hasTargets && resourcePath in easyRemoteFiles.onSave && resourcePath not in easyRemoteFiles.uploaded && resourcePath not in easyRemoteFiles.uploadFailed",
+          "group": "navigation@90"
+        },
+        {
+          "command": "easyRemoteFiles.turnOffUploadOnSaveUploaded",
+          "when": "resourceScheme == file && easyRemoteFiles.hasTargets && resourcePath in easyRemoteFiles.onSave && resourcePath in easyRemoteFiles.uploaded",
+          "group": "navigation@90"
+        },
+        {
+          "command": "easyRemoteFiles.uploadOnSaveFailed",
+          "when": "resourceScheme == file && easyRemoteFiles.hasTargets && resourcePath in easyRemoteFiles.onSave && resourcePath in easyRemoteFiles.uploadFailed",
+          "group": "navigation@90"
+        }
+      ],
       "easyRemoteFiles.menu": [
         {
           "command": "easyRemoteFiles.upload",
@@ -190,6 +254,16 @@
         {
           "command": "easyRemoteFiles.downloadFrom",
           "group": "2_download@2"
+        },
+        {
+          "command": "easyRemoteFiles.turnOnUploadOnSave",
+          "when": "easyRemoteFiles.hasTargets && resourcePath not in easyRemoteFiles.onSave",
+          "group": "2_onsave@1"
+        },
+        {
+          "command": "easyRemoteFiles.turnOffUploadOnSave",
+          "when": "easyRemoteFiles.hasTargets && resourcePath in easyRemoteFiles.onSave",
+          "group": "2_onsave@1"
         },
         {
           "command": "easyRemoteFiles.showLog",
@@ -278,6 +352,24 @@
           "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection == server",
           "group": "2_delete@1"
         }
+      ],
+      "commandPalette": [
+        {
+          "command": "easyRemoteFiles.turnOffUploadOnSaveUploaded",
+          "when": "false"
+        },
+        {
+          "command": "easyRemoteFiles.uploadOnSaveFailed",
+          "when": "false"
+        },
+        {
+          "command": "easyRemoteFiles.turnOnUploadOnSaveButton",
+          "when": "false"
+        },
+        {
+          "command": "easyRemoteFiles.turnOffUploadOnSaveButton",
+          "when": "false"
+        }
       ]
     },
     "configuration": {
@@ -359,6 +451,15 @@
           "icon": "media/activity.svg"
         }
       ]
+    },
+    "icons": {
+      "easy-remote-files-on-save": {
+        "description": "Upload on save",
+        "default": {
+          "fontPath": "media/icons.woff",
+          "fontCharacter": "\\E001"
+        }
+      }
     }
   },
   "scripts": {
