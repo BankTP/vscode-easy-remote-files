@@ -72,6 +72,9 @@ class Planner {
   }
 }
 
+/** Why a selected file that no longer exists on disk is skipped. */
+export const DELETED = 'deleted locally';
+
 export async function planUpload(selected: string[], mapper: PathMapper, excluded: Excluded, signal: AbortSignal): Promise<Plan> {
   const planner = new Planner(mapper, excluded);
   const { plan } = planner;
@@ -98,8 +101,21 @@ export async function planUpload(selected: string[], mapper: PathMapper, exclude
       planner.fail(local, e);
     }
   };
-  for (const local of selected) await visit(local, true);
+  for (const local of selected) {
+    // Source Control also lists deleted files. Nothing is ever deleted on the server.
+    if (await isMissing(local)) planner.skip(local, DELETED);
+    else await visit(local, true);
+  }
   return plan;
+}
+
+async function isMissing(file: string): Promise<boolean> {
+  try {
+    await fs.lstat(file);
+    return false;
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'ENOENT';
+  }
 }
 
 export async function planDownload(selected: string[], mapper: PathMapper, excluded: Excluded, remoteFs: RemoteFs, signal: AbortSignal): Promise<Plan> {

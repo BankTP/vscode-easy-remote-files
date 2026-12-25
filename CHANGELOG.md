@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0
+
+- Upload and download uncommitted files from the context menu of the Source Control view: a file, several files, a folder, or a whole group such as **Changes**.
+- Files that were deleted locally are skipped in an upload instead of being reported as failed.
+
 ## 0.12.6
 
 First release on the Visual Studio Marketplace.
