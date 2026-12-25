@@ -229,6 +229,20 @@ Host proxied
   });
 });
 
+test('files deleted locally are skipped, not failed', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'erf-'));
+  try {
+    fs.writeFileSync(path.join(dir, 'kept'), '1');
+    const mapper = new PathMapper(dir, { localRoot: '', remoteRoot: '/srv', mappings: [] });
+    const plan = await planUpload([path.join(dir, 'gone'), path.join(dir, 'kept')], mapper, () => false, new AbortController().signal);
+    assert.deepEqual(plan.files.map((f) => f.remote), ['/srv/kept']);
+    assert.deepEqual(plan.skipped, [{ path: path.join(dir, 'gone'), reason: 'deleted locally' }]);
+    assert.deepEqual(plan.failed, []);
+  } finally {
+    fs.rmSync(dir, { recursive: true });
+  }
+});
+
 test('names from the server cannot leave the folder', () => {
   for (const n of ['', '.', '..', 'a/b', 'a\0']) assert.ok(!isSafeName(n, 'linux'), n);
   for (const n of ['..\\x', 'C:x', 'a?']) assert.ok(!isSafeName(n, 'win32'), n);
