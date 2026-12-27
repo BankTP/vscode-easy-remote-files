@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as vscode from 'vscode';
-import type { Secrets, ServerConfig } from './connection.ts';
+import { DEFAULT_PORTS, isFtp, type Secrets, type ServerConfig } from './connection.ts';
 import { PathMapper, type Target } from './mapping.ts';
 
 export const SECTION = 'easyRemoteFiles';
@@ -133,14 +133,15 @@ function fromLegacy(raw: LegacyProject, servers: ServerConfig[]): Pick<ProjectCo
 
 function projectServer(raw: Partial<ServerConfig>): ServerConfig {
   const id = String(raw.id ?? raw.name ?? '');
-  const auth = raw.auth === 'key' || raw.auth === 'sshConfig' ? raw.auth : 'password';
+  const type = raw.type && Object.hasOwn(DEFAULT_PORTS, raw.type) ? raw.type : 'sftp';
+  const auth = type === 'sftp' && (raw.auth === 'key' || raw.auth === 'sshConfig') ? raw.auth : 'password';
   return {
     id: id.startsWith(PROJECT_PREFIX) ? id : PROJECT_PREFIX + id,
     name: String(raw.name ?? id),
-    type: 'sftp',
+    type,
     auth,
     host: String(raw.host ?? ''),
-    port: Number(raw.port) || 22,
+    port: Number(raw.port) || DEFAULT_PORTS[type],
     username: String(raw.username ?? ''),
     ...(auth === 'key' && { keyPath: String(raw.keyPath ?? '') }),
     ...(auth === 'sshConfig' && { sshHost: String(raw.sshHost ?? '') }),
@@ -189,7 +190,9 @@ function secretKey({ id, folder }: Host): string {
 }
 
 function connectionOf(host: Host): string {
-  return JSON.stringify([host.auth, host.host, host.port, host.username, host.keyPath ?? '']);
+  const connection = [host.auth, host.host, host.port, host.username, host.keyPath ?? ''];
+  // A password entered for an encrypted connection must not be sent over plain FTP either.
+  return JSON.stringify(isFtp(host) ? [...connection, host.type] : connection);
 }
 
 /**

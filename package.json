@@ -1,8 +1,8 @@
 {
   "name": "easy-remote-files",
   "displayName": "Easy Remote Files",
-  "description": "Upload and download files over SFTP: set up a server once, map project folders to it, and transfer from the context menu or on save.",
-  "version": "0.13.0",
+  "description": "Upload and download files over SFTP, FTPS and FTP: set up a server once, map project folders to it, and transfer from the context menu or on save.",
+  "version": "0.17.0",
   "publisher": "banktp",
   "license": "MIT",
   "repository": {
@@ -21,6 +21,8 @@
   ],
   "keywords": [
     "sftp",
+    "ftp",
+    "ftps",
     "deployment",
     "upload",
     "download",
@@ -530,6 +532,7 @@
     "@types/vscode": "1.100.0",
     "@vscode/codicons": "0.0.45",
     "@vscode/vsce": "4.1.1",
+    "basic-ftp": "6.2.8",
     "esbuild": "0.28.2",
     "ssh-config": "5.3.3",
     "ssh2": "1.17.0",

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.17.0
+
+- FTP and FTPS, with explicit or implicit TLS. Choose the **Type** in the settings of a server.
+
 ## 0.13.0
 
 - Upload and download uncommitted files from the context menu of the Source Control view: a file, several files, a folder, or a whole group such as **Changes**.

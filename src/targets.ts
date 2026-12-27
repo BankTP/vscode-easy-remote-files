@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { listHosts, PROJECT_FILE, readProject, SECTION, type Host, type ProjectTarget } from './config.ts';
-import type { ServerConfig } from './connection.ts';
+import { isFtp, type ServerConfig } from './connection.ts';
 
 /** Tells when the servers or targets on disk may have changed. */
 export class ProjectState implements vscode.Disposable {
@@ -52,5 +52,6 @@ export function defaultTarget(targets: TargetNode[]): TargetNode | undefined {
 }
 
 export function serverAddress(server: ServerConfig): string {
+  if (isFtp(server)) return `${server.type === 'ftp' ? 'ftp' : 'ftps'}://${server.username}@${server.host}:${server.port}`;
   return server.auth === 'sshConfig' ? `ssh ${server.sshHost}` : `${server.username}@${server.host}:${server.port}`;
 }

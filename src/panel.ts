@@ -1,7 +1,7 @@
 import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { currentFolder, deleteHost, deleteTarget, listHosts, readProject, saveHost, saveTarget, type Host, type ProjectTarget, type Scope, type SecretStore } from './config.ts';
-import { CancelledError, type Secrets, type ServerConfig } from './connection.ts';
+import { CancelledError, DEFAULT_PORTS, isFtp, type Secrets, type ServerConfig } from './connection.ts';
 import { sshConfigPath, type Connector } from './connector.ts';
 import type { OnSaveRules } from './onSave.ts';
 import type { RemoteFs } from './remoteFs.ts';
@@ -320,14 +320,15 @@ function relativeTo(root: string, chosen: string): string {
 }
 
 function validServer(input: ServerConfig): ServerConfig {
-  const { id, auth } = input;
+  const { id, type } = input;
+  const auth = isFtp(input) ? 'password' : input.auth;
   const server: ServerConfig = {
     id,
     name: input.name.trim(),
-    type: 'sftp',
+    type,
     auth,
     host: input.host.trim(),
-    port: Number(input.port) || 22,
+    port: Number(input.port) || DEFAULT_PORTS[type],
     username: input.username.trim(),
   };
   if (auth === 'sshConfig') {
@@ -400,9 +401,18 @@ const FORM = `
         <label for="name">Name</label><input id="name" placeholder="Production">
         <label for="scope">Available in</label>
         <div><select id="scope"><option value="shared">All projects</option><option value="project">This project only</option></select><p class="hint" id="scopeHint"></p></div>
-        <label for="protocol">Type</label><select id="protocol"><option>SFTP</option></select>
-        <label for="auth">Authentication</label>
-        <select id="auth">
+        <label for="type">Type</label>
+        <div>
+          <select id="type">
+            <option value="sftp">SFTP (over SSH)</option>
+            <option value="ftps">FTPS (FTP over TLS)</option>
+            <option value="ftps-implicit">FTPS, implicit TLS (older servers)</option>
+            <option value="ftp">FTP (not encrypted)</option>
+          </select>
+          <p class="hint warn" id="typeHint">Your password and files can be read by others on the network. Choose FTPS if the server supports it.</p>
+        </div>
+        <label for="auth" data-type="sftp">Authentication</label>
+        <select id="auth" data-type="sftp">
           <option value="password">Password</option>
           <option value="key">Key file (OpenSSH or PuTTY)</option>
           <option value="sshConfig">SSH config</option>

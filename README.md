@@ -1,15 +1,16 @@
 # Easy Remote Files
 
-Upload and download files over SFTP from VS Code. [อ่านภาษาไทย](#ภาษาไทย)
+Upload and download files over SFTP, FTPS and FTP from VS Code. [อ่านภาษาไทย](#ภาษาไทย)
 
 ![Settings of a target in Easy Remote Files](docs/target.png)
 
 - Set up a server once and use it in every project, with a password, a key file or your SSH config.
+- Connect over SFTP, FTPS (explicit or implicit TLS) or plain FTP.
 - Map project folders to server folders, with several targets per project.
 - Upload and download from the context menu, with a result for every file.
 - Upload on save for single files, folders or the whole project.
 
-Not included yet: a remote file browser, folder comparison or sync, and FTP.
+Not included yet: a remote file browser, and folder comparison or sync.
 
 ## Install
 
@@ -28,10 +29,12 @@ Several projects can share one server, and one project can have several targets,
 
 Select the Easy Remote Files icon in the Activity Bar.
 
-1. In **Servers**, select `+`, choose how to sign in, select **Test Connection**, then **Save**.
+1. In **Servers**, select `+`, choose the type and how to sign in, select **Test Connection**, then **Save**.
    - **Password**: user name and password. Leave the password empty to be asked on every connection.
    - **Key file**: an OpenSSH or PuTTY (`.ppk`) private key, with or without a passphrase.
    - **SSH config**: pick a Host from `~/.ssh/config`. Supports `HostName`, `Port`, `User`, `IdentityFile`, `IdentitiesOnly`, `IdentityAgent`, `ProxyJump`, `ProxyCommand`, `HostKeyAlias`, `Include` and ssh-agent.
+
+   Key file and SSH config are for SFTP. FTP and FTPS sign in with a password.
 2. Select **Use in This Project…**, set the **Project root** (local) and **Server root** (remote), map the folders, then **Save**.
 
 For the next project on the same server, only step 2 is needed.
@@ -44,6 +47,18 @@ Example with the server root `/var/www/app`:
 | `/public` | `/html` | `public/index.html` → `/var/www/app/html/index.html` |
 
 When several mappings match a file, the most specific one is used.
+
+## FTP and FTPS
+
+Choose the **Type** of a server:
+
+- **FTPS (FTP over TLS)**: encrypted, usually on port 21. Use this one if your host offers FTP.
+- **FTPS, implicit TLS**: for older servers, usually on port 990.
+- **FTP**: not encrypted. Others on the network can read your password and files, so use it only if the server supports nothing else.
+
+Transfers use passive mode; active mode is not supported. Up to 3 connections are opened at once, or fewer if the server allows fewer.
+
+If the system does not trust the certificate of an FTPS server, you are shown its fingerprint to confirm, and you are warned if the certificate changes.
 
 ## Upload and download
 
@@ -121,7 +136,7 @@ git clone https://github.com/BankTP/vscode-easy-remote-files.git
 cd vscode-easy-remote-files
 npm ci --ignore-scripts && node node_modules/esbuild/install.js
 npm run check     # type check
-npm test          # tests against a real server need /usr/sbin/sshd and are skipped without it
+npm test          # tests against a real server need /usr/sbin/sshd and /usr/sbin/vsftpd and are skipped without them
 npm run build     # creates dist/
 npm run package   # type check, build and create the .vsix
 ```
@@ -131,6 +146,7 @@ npm run package   # type check, build and create the .vsix
 | `src/extension.ts` | Entry point and all commands |
 | `src/config.ts`, `src/targets.ts`, `src/mapping.ts` | Servers, targets and folder mappings |
 | `src/connection.ts`, `src/sshConfig.ts`, `src/hostKeys.ts` | SSH connection, SSH config and host key checks |
+| `src/ftp.ts`, `src/certificates.ts` | FTP and FTPS connections and certificate checks |
 | `src/transfer.ts`, `src/remoteFs.ts` | Uploads and downloads |
 | `src/onSave.ts`, `src/selection.ts` | Upload on save |
 | `src/panel.ts`, `src/sidebar.ts`, `media/` | Settings page and sidebar |
@@ -144,14 +160,15 @@ npm run package   # type check, build and create the .vsix
 
 ## ภาษาไทย
 
-อัปโหลดและดาวน์โหลดไฟล์ผ่าน SFTP จาก VS Code
+อัปโหลดและดาวน์โหลดไฟล์ผ่าน SFTP, FTPS และ FTP จาก VS Code
 
 - ตั้งค่า server ครั้งเดียวแล้วใช้ได้ทุกโปรเจกต์ ด้วยรหัสผ่าน ไฟล์ key หรือ SSH config ของเครื่อง
+- เชื่อมต่อได้ทั้ง SFTP, FTPS (explicit หรือ implicit TLS) และ FTP ธรรมดา
 - จับคู่โฟลเดอร์ในโปรเจกต์กับโฟลเดอร์บน server และมีหลายปลายทางต่อโปรเจกต์ได้
 - อัปโหลดและดาวน์โหลดจากเมนูคลิกขวา พร้อม log ผลของแต่ละไฟล์
 - อัปโหลดอัตโนมัติเมื่อบันทึก เลือกได้เป็นรายไฟล์ รายโฟลเดอร์ หรือทั้งโปรเจกต์
 
-ยังไม่มี: หน้าดูไฟล์บน server การเปรียบเทียบหรือ sync โฟลเดอร์ และ FTP
+ยังไม่มี: หน้าดูไฟล์บน server และการเปรียบเทียบหรือ sync โฟลเดอร์
 
 ### ติดตั้ง
 
@@ -170,10 +187,12 @@ npm run package   # type check, build and create the .vsix
 
 กด icon ของ Easy Remote Files ใน Activity Bar
 
-1. ที่ **Servers** กด `+` เลือกวิธียืนยันตัวตน กด **Test Connection** แล้วกด **Save**
+1. ที่ **Servers** กด `+` เลือกชนิดของ server และวิธียืนยันตัวตน กด **Test Connection** แล้วกด **Save**
    - **Password**: ชื่อผู้ใช้และรหัสผ่าน ถ้าเว้นรหัสผ่านไว้ จะถามทุกครั้งที่เชื่อมต่อ
    - **Key file**: ไฟล์ private key แบบ OpenSSH หรือ PuTTY (`.ppk`) มี passphrase ได้
    - **SSH config**: เลือก Host จาก `~/.ssh/config` รองรับ `HostName`, `Port`, `User`, `IdentityFile`, `IdentitiesOnly`, `IdentityAgent`, `ProxyJump`, `ProxyCommand`, `HostKeyAlias`, `Include` และ ssh-agent
+
+   Key file และ SSH config ใช้ได้กับ SFTP เท่านั้น ส่วน FTP และ FTPS ใช้รหัสผ่าน
 2. กด **Use in This Project…** ตั้ง **Project root** (ฝั่งเครื่อง) กับ **Server root** (ฝั่ง server) จับคู่โฟลเดอร์ แล้วกด **Save**
 
 โปรเจกต์ถัดไปที่ใช้ server เดิม ทำแค่ข้อ 2
@@ -186,6 +205,18 @@ npm run package   # type check, build and create the .vsix
 | `/public` | `/html` | `public/index.html` → `/var/www/app/html/index.html` |
 
 ถ้าไฟล์ตรงกับหลาย mapping จะใช้อันที่เจาะจงที่สุด
+
+### FTP และ FTPS
+
+เลือกที่ช่อง **Type** ของ server
+
+- **FTPS (FTP over TLS)**: เข้ารหัส ปกติใช้ port 21 ถ้าโฮสต์ให้ใช้ FTP ให้เลือกแบบนี้ก่อน
+- **FTPS, implicit TLS**: สำหรับ server รุ่นเก่า ปกติใช้ port 990
+- **FTP**: ไม่เข้ารหัส คนอื่นในเครือข่ายอ่านรหัสผ่านและไฟล์ได้ ใช้เมื่อ server ไม่รองรับแบบอื่นเท่านั้น
+
+ใช้ passive mode เท่านั้น ไม่รองรับ active mode เปิดพร้อมกันได้ไม่เกิน 3 การเชื่อมต่อ และลดลงเองถ้า server ยอมให้น้อยกว่านั้น
+
+ถ้าเครื่องไม่เชื่อถือใบรับรองของ server แบบ FTPS ปลั๊กอินจะแสดง fingerprint ให้ยืนยัน และจะเตือนถ้าใบรับรองเปลี่ยน
 
 ### อัปโหลดและดาวน์โหลด
 
