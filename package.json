@@ -2,7 +2,7 @@
   "name": "easy-remote-files",
   "displayName": "Easy Remote Files",
   "description": "Upload and download files over SFTP, FTPS and FTP, and browse and edit files on the server. Set up a server once and map project folders to it.",
-  "version": "0.18.1",
+  "version": "0.19.2",
   "publisher": "banktp",
   "license": "MIT",
   "repository": {
@@ -36,7 +36,8 @@
   "activationEvents": [
     "workspaceContains:.vscode/easy-remote-files.json",
     "workspaceContains:.vscode/sftp-deployment.json",
-    "onFileSystem:easy-remote-files"
+    "onFileSystem:easy-remote-files",
+    "onWebviewPanel:easyRemoteFiles.explorer"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -270,6 +271,12 @@
         "command": "easyRemoteFiles.copyRemotePath",
         "title": "Copy Path",
         "category": "Easy Remote Files"
+      },
+      {
+        "command": "easyRemoteFiles.showFiles",
+        "title": "Show Server Files",
+        "category": "Easy Remote Files",
+        "icon": "$(files)"
       }
     ],
     "submenus": [
@@ -324,6 +331,16 @@
           "command": "easyRemoteFiles.uploadOnSaveFailed",
           "when": "resourceScheme == file && easyRemoteFiles.hasTargets && resourcePath in easyRemoteFiles.onSave && resourcePath in easyRemoteFiles.uploadFailed",
           "group": "navigation@90"
+        },
+        {
+          "command": "easyRemoteFiles.refreshRemote",
+          "when": "activeWebviewPanelId == easyRemoteFiles.explorer",
+          "group": "navigation@1"
+        },
+        {
+          "command": "easyRemoteFiles.collapseRemote",
+          "when": "activeWebviewPanelId == easyRemoteFiles.explorer",
+          "group": "navigation@2"
         }
       ],
       "scm/resourceState/context": [
@@ -429,16 +446,6 @@
           "command": "easyRemoteFiles.clearTransfers",
           "when": "view == easyRemoteFiles.sidebar && easyRemoteFiles.tab == transfers",
           "group": "navigation@2"
-        },
-        {
-          "command": "easyRemoteFiles.refreshRemote",
-          "when": "view == easyRemoteFiles.sidebar && easyRemoteFiles.tab == files",
-          "group": "navigation@1"
-        },
-        {
-          "command": "easyRemoteFiles.collapseRemote",
-          "when": "view == easyRemoteFiles.sidebar && easyRemoteFiles.tab == files",
-          "group": "navigation@2"
         }
       ],
       "webview/context": [
@@ -509,57 +516,57 @@
         },
         {
           "command": "easyRemoteFiles.openRemote",
-          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection == remoteFile",
+          "when": "webviewId == 'easyRemoteFiles.explorer' && webviewSection == remoteFile",
           "group": "1_open@1"
         },
         {
           "command": "easyRemoteFiles.compareRemote",
-          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection == remoteFile && mapped",
+          "when": "webviewId == 'easyRemoteFiles.explorer' && webviewSection == remoteFile && mapped",
           "group": "1_open@2"
         },
         {
           "command": "easyRemoteFiles.newRemoteFile",
-          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection =~ /^remote(Root|Folder)$/",
+          "when": "webviewId == 'easyRemoteFiles.explorer' && webviewSection =~ /^remote(Root|Folder)$/",
           "group": "2_new@1"
         },
         {
           "command": "easyRemoteFiles.newRemoteFolder",
-          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection =~ /^remote(Root|Folder)$/",
+          "when": "webviewId == 'easyRemoteFiles.explorer' && webviewSection =~ /^remote(Root|Folder)$/",
           "group": "2_new@2"
         },
         {
           "command": "easyRemoteFiles.uploadRemote",
-          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection =~ /^remote(Root|Folder)$/",
+          "when": "webviewId == 'easyRemoteFiles.explorer' && webviewSection =~ /^remote(Root|Folder)$/",
           "group": "3_transfer@1"
         },
         {
           "command": "easyRemoteFiles.downloadRemote",
-          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection =~ /^remote/ && mapped",
+          "when": "webviewId == 'easyRemoteFiles.explorer' && webviewSection =~ /^remote/ && mapped",
           "group": "3_transfer@2"
         },
         {
           "command": "easyRemoteFiles.downloadRemoteTo",
-          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection =~ /^remote/",
+          "when": "webviewId == 'easyRemoteFiles.explorer' && webviewSection =~ /^remote/",
           "group": "3_transfer@3"
         },
         {
           "command": "easyRemoteFiles.copyRemotePath",
-          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection =~ /^remote/",
+          "when": "webviewId == 'easyRemoteFiles.explorer' && webviewSection =~ /^remote/",
           "group": "4_path@1"
         },
         {
           "command": "easyRemoteFiles.refreshRemote",
-          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection =~ /^remote(Root|Folder)$/",
+          "when": "webviewId == 'easyRemoteFiles.explorer' && webviewSection =~ /^remote(Root|Folder)$/",
           "group": "4_path@2"
         },
         {
           "command": "easyRemoteFiles.renameRemote",
-          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection =~ /^remote(Folder|File)$/",
+          "when": "webviewId == 'easyRemoteFiles.explorer' && webviewSection =~ /^remote(Folder|File)$/",
           "group": "5_change@1"
         },
         {
           "command": "easyRemoteFiles.deleteRemote",
-          "when": "webviewId == 'easyRemoteFiles.sidebar' && webviewSection =~ /^remote(Folder|File)$/",
+          "when": "webviewId == 'easyRemoteFiles.explorer' && webviewSection =~ /^remote(Folder|File)$/",
           "group": "5_change@2"
         }
       ],

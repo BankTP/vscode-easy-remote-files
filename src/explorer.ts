@@ -45,7 +45,7 @@ interface Listing {
 
 const rowKey = ({ under, folder, id, path: p }: RemoteRef) => JSON.stringify([under, folder, id, p]);
 
-/** The Files tab: browses servers and changes files on them. */
+/** The Server Files tab: browses servers and changes files on them. */
 export class RemoteExplorer implements vscode.Disposable {
   private readonly changed = new vscode.EventEmitter<void>();
   readonly onDidChange = this.changed.event;
@@ -57,6 +57,8 @@ export class RemoteExplorer implements vscode.Disposable {
   private readonly listings = new Map<string, Listing>();
   private readonly shown = new Map<string, number>();
   private requests = 0;
+  /** Row of the target or server that was chosen in the sidebar. It is listed first. */
+  private chosen: string | undefined;
   private readonly disposables: vscode.Disposable[];
 
   constructor(sessions: ServerSessions, docs: RemoteDocs, state: ProjectState, log: vscode.LogOutputChannel) {
@@ -67,7 +69,8 @@ export class RemoteExplorer implements vscode.Disposable {
   }
 
   async rows(): Promise<Row[]> {
-    return (await places()).map((place) => {
+    const isChosen = ({ ref }: Place) => Number(rowKey(ref) === this.chosen);
+    return (await places()).sort((a, b) => isChosen(b) - isChosen(a)).map((place) => {
       const { ref, server, node } = place;
       const several = (vscode.workspace.workspaceFolders?.length ?? 0) > 1;
       const project = several ? (node?.folder ?? server.folder)?.name : undefined;
@@ -82,7 +85,7 @@ export class RemoteExplorer implements vscode.Disposable {
     });
   }
 
-  private folderRow(place: Place, ref: RemoteRef, look: Pick<Row, 'label' | 'note' | 'tooltip' | 'icon' | 'tone'>): Row {
+  private folderRow(place: Place, ref: RemoteRef, look: Pick<Row, 'label' | 'note' | 'tooltip' | 'icon' | 'tone' | 'details'>): Row {
     const key = rowKey(ref);
     const isOpen = this.open.has(key);
     const listing = isOpen ? this.listings.get(listingKey(place.server, ref.path)) : undefined;
@@ -110,12 +113,18 @@ export class RemoteExplorer implements vscode.Disposable {
       const isDir = entry.type === 'dir';
       const child = childRef(place, ref, entry.name, isDir);
       const broken = entry.type === 'other' && entry.link;
-      const tooltip = [child.path, entry.link ? (broken ? 'Broken link' : 'Link') : '', entry.modified ? new Date(entry.modified).toLocaleString() : '', !isDir && entry.size !== undefined ? formatBytes(entry.size) : ''].filter(Boolean).join('\n');
-      if (isDir) return this.folderRow(place, child, { label: entry.name, note: entry.link ? 'link' : undefined, tooltip, icon: entry.link ? 'file-symlink-directory' : 'folder' });
+      const note = entry.link ? (broken ? 'broken link' : 'link') : undefined;
+      const details: Row['details'] = [
+        isDir || entry.size === undefined ? '' : formatBytes(entry.size),
+        entry.modified ? new Date(entry.modified).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '',
+      ];
+      const tooltip = [child.path, note, ...details].filter(Boolean).join('\n');
+      if (isDir) return this.folderRow(place, child, { label: entry.name, note, details, tooltip, icon: entry.link ? 'file-symlink-directory' : 'folder' });
       return {
         key: rowKey(child),
         label: entry.name,
-        note: broken ? 'broken link' : entry.size === undefined ? undefined : formatBytes(entry.size),
+        note,
+        details,
         tooltip,
         icon: entry.link ? 'file-symlink-file' : 'file',
         item: child,
@@ -156,6 +165,14 @@ export class RemoteExplorer implements vscode.Disposable {
     this.changed.fire();
   }
 
+  /** Forgets what was read, so that the tab starts fresh the next time. */
+  reset(): void {
+    this.open.clear();
+    this.listings.clear();
+    this.shown.clear();
+    this.chosen = undefined;
+  }
+
   /** Reads a folder again, with the open folders in it. Without a folder, everything that is open. */
   async refresh(ref?: RemoteRef): Promise<void> {
     if (ref) {
@@ -168,14 +185,14 @@ export class RemoteExplorer implements vscode.Disposable {
     await this.loadOpen(known);
   }
 
-  /** Shows the files of a target or server, chosen in another tab. */
-  async browse(under: RemoteRef['under'], id: string, folder: vscode.WorkspaceFolder | undefined): Promise<string> {
+  /** Shows the files of a target or server, chosen in the sidebar, above everything else. */
+  async browse(under: RemoteRef['under'], id: string, folder: vscode.WorkspaceFolder | undefined): Promise<void> {
     const uri = folder?.uri.toString();
     const place = (await places()).find(({ ref }) => ref.under === under && ref.id === id && ref.folder === uri);
     if (!place) throw new Error('The server of this target no longer exists');
+    this.chosen = rowKey(place.ref);
     // Not awaited: the tab shows the progress.
     void this.expand(place.ref).catch((e) => this.log.error((e as Error).message));
-    return rowKey(place.ref);
   }
 
   private async reload(server: Host, dir: string): Promise<void> {
@@ -215,7 +232,7 @@ export class RemoteExplorer implements vscode.Disposable {
 
   /** The servers or targets changed: folders of a changed server are read again. */
   private async reopen(): Promise<void> {
-    // A project file that cannot be read is reported in the other tabs.
+    // A project file that cannot be read is reported in the sidebar.
     const known = await places().catch(() => undefined);
     if (!known) return;
     const servers = new Set(known.map((p) => connectionKey(p.server)));
@@ -260,7 +277,7 @@ export class RemoteExplorer implements vscode.Disposable {
 
   async openFile(ref: RemoteRef): Promise<void> {
     const { server } = await resolve(ref);
-    await vscode.commands.executeCommand('vscode.open', remoteUri(server, ref.path));
+    await vscode.commands.executeCommand('vscode.open', remoteUri(server, ref.path), { preview: false });
   }
 
   async compare(ref: RemoteRef): Promise<void> {
@@ -272,7 +289,7 @@ export class RemoteExplorer implements vscode.Disposable {
     } catch {
       throw new Error(`${vscode.workspace.asRelativePath(file)} does not exist in the project`);
     }
-    await vscode.commands.executeCommand('vscode.diff', remoteUri(server, ref.path), file, `${path.basename(local)} (${server.name} ↔ Project)`);
+    await vscode.commands.executeCommand('vscode.diff', remoteUri(server, ref.path), file, `${path.basename(local)} (${server.name} ↔ Project)`, { preview: false });
   }
 
   async newFile(ref: RemoteRef): Promise<void> {
@@ -356,7 +373,7 @@ function childRef({ mapper }: Place, parent: RemoteRef, name: string, isDir: boo
 /** Targets of the project, followed by the servers it can use. */
 async function places(): Promise<Place[]> {
   const folders = vscode.workspace.workspaceFolders ?? [];
-  // A project file that cannot be read is reported in the other tabs.
+  // A project file that cannot be read is reported in the sidebar.
   const targets = (await Promise.all(folders.map((f) => listTargets(f).catch(() => [])))).flat();
   const own = (await Promise.all(folders.map((f) => listHosts(f).catch(() => [])))).flat().filter((s) => s.folder);
   const servers = [...(await listHosts(undefined)), ...own];
@@ -385,9 +402,9 @@ function placeOf(ref: RemoteRef, known: Place[]): Place | undefined {
   return known.find((p) => p.ref.under === ref.under && p.ref.folder === ref.folder && p.ref.id === ref.id && (ref.webviewSection !== 'remoteRoot' || p.ref.path === ref.path));
 }
 
-/** The server and local path of an item in the Files tab. */
+/** The server and local path of an item in the Server Files tab. */
 export async function resolve(ref: RemoteRef | undefined): Promise<RemoteItem> {
-  if (!ref?.under) throw new Error('Select a file or folder in the Files tab first');
+  if (!ref?.under) throw new Error('Select a file or folder in the Server Files tab first');
   const place = placeOf(ref, await places());
   if (!place) throw new Error('This item no longer exists');
   return { ...place, ref, local: place.mapper?.toLocal(ref.path) };

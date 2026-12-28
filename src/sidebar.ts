@@ -1,6 +1,5 @@
 import * as vscode from 'vscode';
 import { getSharedServers, PROJECT_FILE, readProject, SECTION, type Host } from './config.ts';
-import type { RemoteExplorer } from './explorer.ts';
 import type { TransferHistory, TransferRecord } from './history.ts';
 import type { OnSaveRules } from './onSave.ts';
 import { listTargets, serverAddress, type TargetNode } from './targets.ts';
@@ -32,6 +31,8 @@ export interface Row {
   key: string;
   label: string;
   note?: string;
+  /** Size and date, shown where there is room for columns. */
+  details?: [size: string, modified: string];
   tooltip?: string;
   icon?: string;
   tone?: 'good' | 'bad' | 'warn';
@@ -51,7 +52,7 @@ export interface Row {
   expanded?: boolean;
 }
 
-interface Tab {
+export interface Tab {
   rows: Row[];
   /** Indents by level, without a limit. */
   tree?: boolean;
@@ -67,37 +68,30 @@ type Message =
 
 const VIEW = `${SECTION}.sidebar`;
 
-/** The sidebar: targets, servers, files on the servers and transfers as tabs. */
+/** The sidebar: targets, servers and transfers as tabs. */
 export class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
   private readonly extension: vscode.Uri;
   private readonly onSave: OnSaveRules;
   private readonly history: TransferHistory;
-  private readonly explorer: RemoteExplorer;
   private readonly disposables: vscode.Disposable[];
   private view: vscode.WebviewView | undefined;
-  private ready = false;
   /** Counts updates, so that a slow one never overwrites a newer one. */
   private latest = 0;
-  /** Tab and line to show, once the page is ready. */
-  private wanted: { tab: string; key?: string } | undefined;
 
-  constructor(extension: vscode.Uri, onSave: OnSaveRules, history: TransferHistory, explorer: RemoteExplorer) {
+  constructor(extension: vscode.Uri, onSave: OnSaveRules, history: TransferHistory) {
     this.extension = extension;
     this.onSave = onSave;
     this.history = history;
-    this.explorer = explorer;
     this.disposables = [
       vscode.window.registerWebviewViewProvider(VIEW, this, { webviewOptions: { retainContextWhenHidden: true } }),
       // Also fires after every change of the servers and targets.
       onSave.onDidChange(() => this.update()),
       history.onDidChange(() => this.update()),
-      explorer.onDidChange(() => this.update()),
     ];
   }
 
   resolveWebviewView(view: vscode.WebviewView): void {
     this.view = view;
-    this.ready = false;
     view.onDidDispose(() => (this.view = undefined));
     view.webview.options = { enableScripts: true, localResourceRoots: ['media', 'dist'].map((dir) => vscode.Uri.joinPath(this.extension, dir)) };
     view.webview.onDidReceiveMessage((message: Message) => this.receive(message));
@@ -105,23 +99,14 @@ export class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
 <div role="tablist">
   <button type="button" role="tab" data-tab="targets">Target</button>
   <button type="button" role="tab" data-tab="servers">Servers</button>
-  <button type="button" role="tab" data-tab="files">Files</button>
   <button type="button" role="tab" data-tab="transfers">Transfers</button>
 </div>
 <div id="content" role="tabpanel"></div>`);
   }
 
-  /** Brings a tab to the front, and a line of it into view. */
-  async show(tab: string, key?: string): Promise<void> {
-    this.wanted = { tab, key };
-    await vscode.commands.executeCommand(`${VIEW}.focus`);
-    await this.update();
-  }
-
   private receive(message: Message): Thenable<unknown> {
     switch (message.type) {
       case 'ready':
-        this.ready = true;
         return this.update();
       case 'tab':
         // Selects the buttons in the title bar.
@@ -136,11 +121,8 @@ export class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
   private async update(): Promise<void> {
     if (!this.view) return;
     const run = ++this.latest;
-    const tabs = { targets: await targetsTab(this.onSave), servers: await serversTab(), files: await filesTab(this.explorer), transfers: transfersTab(this.history) };
-    if (run !== this.latest || !this.view) return;
-    void this.view.webview.postMessage({ type: 'tabs', tabs, show: this.wanted });
-    // Messages sent before the page is ready are lost.
-    if (this.ready) this.wanted = undefined;
+    const tabs = { targets: await targetsTab(this.onSave), servers: await serversTab(), transfers: transfersTab(this.history) };
+    if (run === this.latest) void this.view?.webview.postMessage({ type: 'tabs', tabs });
   }
 
   dispose(): void {
@@ -208,14 +190,6 @@ async function serversTab(): Promise<Tab> {
   return {
     rows: groups.some((g) => g.children?.length) ? groups : [],
     empty: { text: 'No server yet. A server added here can be used by every project.', action: { command: 'addServer', title: 'Add Server' } },
-  };
-}
-
-async function filesTab(explorer: RemoteExplorer): Promise<Tab> {
-  return {
-    rows: await explorer.rows(),
-    tree: true,
-    empty: { text: 'Add a server to see its files here.', action: { command: 'addServer', title: 'Add Server' } },
   };
 }
 

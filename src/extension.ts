@@ -4,6 +4,7 @@ import { currentFolder, deleteHost, deleteTarget, duplicateHost, duplicateTarget
 import { CancelledError, type Session } from './connection.ts';
 import { Connector } from './connector.ts';
 import { RemoteExplorer, resolve, type RemoteRef } from './explorer.ts';
+import { ExplorerPanel } from './explorerPanel.ts';
 import { TransferHistory, type TransferRecord } from './history.ts';
 import { excludeFilter, PathMapper } from './mapping.ts';
 import { activeFile, OnSaveMarks, OnSaveRules, OnSaveUploads } from './onSave.ts';
@@ -59,7 +60,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const sessions = new ServerSessions(connector, secrets);
   const docs = new RemoteDocs(sessions, log);
   const explorer = new RemoteExplorer(sessions, docs, state, log);
-  const sidebar = new Sidebar(context.extensionUri, onSave, history, explorer);
+  const files = new ExplorerPanel(context.extensionUri, explorer, sessions);
 
   const command = (name: string, run: (...args: any[]) => unknown) =>
     vscode.commands.registerCommand(`${SECTION}.${name}`, async (...args) => {
@@ -102,7 +103,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     sessions,
     docs,
     explorer,
-    sidebar,
+    files,
+    new Sidebar(context.extensionUri, onSave, history),
     command('configure', () => configure({})),
     command('showLog', () => log.show(true)),
     command('clearTransfers', () => history.clear()),
@@ -155,13 +157,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await ConfigPanel.refresh();
     }),
 
+    command('showFiles', () => files.show()),
     command('browseServer', async (item?: ItemRef) => {
       const server = await chooseServer(item, 'Show the files of…');
-      if (server) await sidebar.show('files', await explorer.browse('server', server.id, server.folder));
+      if (!server) return;
+      await explorer.browse('server', server.id, server.folder);
+      await files.show();
     }),
     command('browseTarget', async (item?: ItemRef) => {
       const node = await chooseTarget(item, 'Show the files of…');
-      if (node) await sidebar.show('files', await explorer.browse('target', node.target.name, node.folder));
+      if (!node) return;
+      await explorer.browse('target', node.target.name, node.folder);
+      await files.show();
     }),
     command('toggleRemote', (ref: RemoteRef) => explorer.toggle(ref)),
     command('showMoreRemote', (ref: RemoteRef) => explorer.showMore(ref)),
@@ -323,14 +330,14 @@ class Transfers {
     return undefined;
   }
 
-  /** Downloads a file or folder of the Files tab to where it belongs in the project. */
+  /** Downloads a file or folder of the Server Files tab to where it belongs in the project. */
   async downloadRemote(ref: RemoteRef): Promise<void> {
     const { node, server, local } = await resolve(ref);
     if (!node || !local) throw new Error(`${ref.path} does not belong to a folder of the project. Use Download to…`);
     await this.run(await this.projectTransfer('download', node, server, [local]));
   }
 
-  /** Downloads a file or folder of the Files tab into a folder the user chooses. */
+  /** Downloads a file or folder of the Server Files tab into a folder the user chooses. */
   async downloadRemoteTo(ref: RemoteRef): Promise<void> {
     const { server } = await resolve(ref);
     const [folder] = (await vscode.window.showOpenDialog({ title: `Download ${ref.path} to…`, openLabel: 'Download Here', canSelectFiles: false, canSelectFolders: true })) ?? [];
@@ -347,7 +354,7 @@ class Transfers {
     });
   }
 
-  /** Uploads files the user chooses into a folder of the Files tab. Returns false when nothing was sent. */
+  /** Uploads files the user chooses into a folder of the Server Files tab. Returns false when nothing was sent. */
   async uploadRemote(ref: RemoteRef): Promise<boolean> {
     const { server } = await resolve(ref);
     const chosen = await vscode.window.showOpenDialog({
