@@ -99,7 +99,7 @@ window.addEventListener('message', ({ data }) => {
   if (data.type !== 'tabs') return;
   tabs = data.tabs;
   render();
-  if (data.show) content.querySelector(`[data-key="${CSS.escape(data.show)}"]`)?.scrollIntoView({ block: 'nearest' });
+  if (data.toTop) scrollTo(0, 0);
 });
 
 document.body.dataset.vscodeContext = JSON.stringify({ webviewSection: 'none', preventDefaultContextMenuItems: true });

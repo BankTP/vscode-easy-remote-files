@@ -104,7 +104,7 @@ Good to know:
 
 ## Files on the server
 
-Right-click a target or server in the sidebar and choose **Browse Files of Target…** or **Browse Files of Server…** to open the **Server Files** tab in the editor area. It lists the targets of the project, which open at their server root, and all servers, which open at `/`.
+Right-click a target or server in the sidebar and choose **Browse Files of Target…** or **Browse Files of Server…** to open the **Server Files** tab in the editor area. The one you chose is at the top. Below it are the other targets of the project, which open at their server root, and all servers, which open at `/`.
 
 - Click a folder to open it, and a file to edit it in a tab of its own. **Saving writes to the server directly**, also with Auto Save. The tab of such a file is marked with `R`.
 - If the file changed on the server since you opened it, you are asked before it is replaced. This needs a server that reports modification times.
@@ -280,7 +280,7 @@ npm run package   # type check, build and create the .vsix
 
 ### ไฟล์บน server
 
-คลิกขวาที่ target หรือ server ในแถบด้านข้าง แล้วเลือก **Browse Files of Target…** หรือ **Browse Files of Server…** เพื่อเปิดแท็บ **Server Files** ในพื้นที่แก้ไขไฟล์ แท็บนี้แสดง target ของโปรเจกต์ (เริ่มที่ Server root) และ server ทั้งหมด (เริ่มที่ `/`)
+คลิกขวาที่ target หรือ server ในแถบด้านข้าง แล้วเลือก **Browse Files of Target…** หรือ **Browse Files of Server…** เพื่อเปิดแท็บ **Server Files** ในพื้นที่แก้ไขไฟล์ อันที่เลือกจะอยู่บนสุดและกางไว้ ถัดลงมาคือ target อื่นของโปรเจกต์ (เริ่มที่ Server root) และ server ทั้งหมด (เริ่มที่ `/`)
 
 - คลิกโฟลเดอร์เพื่อกาง คลิกไฟล์เพื่อแก้ไขในแท็บใหม่ **เมื่อบันทึก ไฟล์จะถูกเขียนลง server ทันที** รวมถึงการบันทึกด้วย Auto Save แท็บของไฟล์แบบนี้มีเครื่องหมาย `R`
 - ถ้าไฟล์บน server เปลี่ยนไปหลังจากเปิด จะถามก่อนเขียนทับ (server ต้องบอกเวลาแก้ไขไฟล์ได้)

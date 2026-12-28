@@ -57,6 +57,8 @@ export class RemoteExplorer implements vscode.Disposable {
   private readonly listings = new Map<string, Listing>();
   private readonly shown = new Map<string, number>();
   private requests = 0;
+  /** Row of the target or server that was chosen in the sidebar. It is listed first. */
+  private chosen: string | undefined;
   private readonly disposables: vscode.Disposable[];
 
   constructor(sessions: ServerSessions, docs: RemoteDocs, state: ProjectState, log: vscode.LogOutputChannel) {
@@ -67,7 +69,8 @@ export class RemoteExplorer implements vscode.Disposable {
   }
 
   async rows(): Promise<Row[]> {
-    return (await places()).map((place) => {
+    const isChosen = ({ ref }: Place) => Number(rowKey(ref) === this.chosen);
+    return (await places()).sort((a, b) => isChosen(b) - isChosen(a)).map((place) => {
       const { ref, server, node } = place;
       const several = (vscode.workspace.workspaceFolders?.length ?? 0) > 1;
       const project = several ? (node?.folder ?? server.folder)?.name : undefined;
@@ -167,6 +170,7 @@ export class RemoteExplorer implements vscode.Disposable {
     this.open.clear();
     this.listings.clear();
     this.shown.clear();
+    this.chosen = undefined;
   }
 
   /** Reads a folder again, with the open folders in it. Without a folder, everything that is open. */
@@ -181,14 +185,14 @@ export class RemoteExplorer implements vscode.Disposable {
     await this.loadOpen(known);
   }
 
-  /** Shows the files of a target or server, chosen in the sidebar. */
-  async browse(under: RemoteRef['under'], id: string, folder: vscode.WorkspaceFolder | undefined): Promise<string> {
+  /** Shows the files of a target or server, chosen in the sidebar, above everything else. */
+  async browse(under: RemoteRef['under'], id: string, folder: vscode.WorkspaceFolder | undefined): Promise<void> {
     const uri = folder?.uri.toString();
     const place = (await places()).find(({ ref }) => ref.under === under && ref.id === id && ref.folder === uri);
     if (!place) throw new Error('The server of this target no longer exists');
+    this.chosen = rowKey(place.ref);
     // Not awaited: the tab shows the progress.
     void this.expand(place.ref).catch((e) => this.log.error((e as Error).message));
-    return rowKey(place.ref);
   }
 
   private async reload(server: Host, dir: string): Promise<void> {

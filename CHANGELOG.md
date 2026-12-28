@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.19.1
+## 0.19.2
 
-- The files on your servers open in a tab of their own in the editor area, with size and date columns. Right-click a target or server in the sidebar and choose **Browse Files of Target…** or **Browse Files of Server…**.
+- The files on your servers open in a tab of their own in the editor area, with size and date columns. Right-click a target or server in the sidebar and choose **Browse Files of Target…** or **Browse Files of Server…**. The one you chose is at the top, open at its root folder.
 - Every file opened from there gets its own tab instead of replacing the one before.
 - Closing the tab disconnects from the servers.
 

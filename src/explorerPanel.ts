@@ -20,8 +20,8 @@ export class ExplorerPanel implements vscode.WebviewPanelSerializer, vscode.Disp
   private ready = false;
   /** Counts updates, so that a slow one never overwrites a newer one. */
   private latest = 0;
-  /** Line to bring into view, once the page is ready. */
-  private wanted: string | undefined;
+  /** Scroll to the top, once the page is ready. */
+  private toTop = false;
 
   constructor(extension: vscode.Uri, explorer: RemoteExplorer, sessions: ServerSessions) {
     this.extension = extension;
@@ -33,9 +33,9 @@ export class ExplorerPanel implements vscode.WebviewPanelSerializer, vscode.Disp
     ];
   }
 
-  /** Opens the tab, or brings it to the front, with a line of it in view. */
-  async show(key?: string): Promise<void> {
-    this.wanted = key;
+  /** Opens the tab, or brings it to the front, scrolled to the top. */
+  async show(): Promise<void> {
+    this.toTop = true;
     if (this.panel) this.panel.reveal();
     else this.use(vscode.window.createWebviewPanel(PANEL, 'Server Files', vscode.ViewColumn.Active, { retainContextWhenHidden: true, enableFindWidget: true }));
     await this.update();
@@ -80,9 +80,9 @@ export class ExplorerPanel implements vscode.WebviewPanelSerializer, vscode.Disp
       empty: { text: 'Add a server to see its files here.', action: { command: 'addServer', title: 'Add Server' } },
     };
     if (run !== this.latest || !this.panel) return;
-    void this.panel.webview.postMessage({ type: 'tabs', tabs: { files }, show: this.wanted });
+    void this.panel.webview.postMessage({ type: 'tabs', tabs: { files }, toTop: this.toTop });
     // Messages sent before the page is ready are lost.
-    if (this.ready) this.wanted = undefined;
+    if (this.ready) this.toTop = false;
   }
 
   dispose(): void {

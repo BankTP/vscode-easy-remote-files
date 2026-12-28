@@ -160,11 +160,15 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     command('showFiles', () => files.show()),
     command('browseServer', async (item?: ItemRef) => {
       const server = await chooseServer(item, 'Show the files of…');
-      if (server) await files.show(await explorer.browse('server', server.id, server.folder));
+      if (!server) return;
+      await explorer.browse('server', server.id, server.folder);
+      await files.show();
     }),
     command('browseTarget', async (item?: ItemRef) => {
       const node = await chooseTarget(item, 'Show the files of…');
-      if (node) await files.show(await explorer.browse('target', node.target.name, node.folder));
+      if (!node) return;
+      await explorer.browse('target', node.target.name, node.folder);
+      await files.show();
     }),
     command('toggleRemote', (ref: RemoteRef) => explorer.toggle(ref)),
     command('showMoreRemote', (ref: RemoteRef) => explorer.showMore(ref)),
