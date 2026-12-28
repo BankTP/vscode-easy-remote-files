@@ -10,10 +10,16 @@ import { expandHome, readSshConfig, resolveHost, type ResolvedHost } from './ssh
 // ssh2 is CommonJS without detectable named exports.
 const { BaseAgent, Client, createAgent, utils } = ssh2;
 
+/** "ftps" switches to TLS after connecting; "ftps-implicit" uses TLS from the start. */
+export type Protocol = 'sftp' | 'ftp' | 'ftps' | 'ftps-implicit';
+
+export const DEFAULT_PORTS: Record<Protocol, number> = { sftp: 22, ftp: 21, ftps: 21, 'ftps-implicit': 990 };
+
 export interface ServerConfig {
   id: string;
   name: string;
-  type: 'sftp';
+  type: Protocol;
+  /** Always "password" for FTP. */
   auth: 'password' | 'key' | 'sshConfig';
   host: string;
   port: number;
@@ -21,6 +27,10 @@ export interface ServerConfig {
   keyPath?: string;
   /** Alias in the SSH config, when auth is "sshConfig". */
   sshHost?: string;
+}
+
+export function isFtp({ type }: Pick<ServerConfig, 'type'>): boolean {
+  return type !== undefined && type !== 'sftp';
 }
 
 export interface Secrets {
@@ -82,6 +92,7 @@ interface Endpoint {
   proxyCommand?: string;
 }
 
+/** Connects over SFTP. For the other protocols see connectFtp. */
 export async function connect(server: ServerConfig, options: ConnectOptions): Promise<Session> {
   const endpoint = endpointFor(server, options);
   const clients: SshClient[] = [];

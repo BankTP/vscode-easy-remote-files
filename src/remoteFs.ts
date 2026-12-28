@@ -5,7 +5,7 @@ export interface RemoteEntry {
   type: 'file' | 'dir' | 'symlink' | 'other';
 }
 
-/** What a transfer needs from a server. Another protocol would implement this. */
+/** What a transfer needs from a server. Implemented for SFTP below and for FTP in ftp.ts. */
 export interface RemoteFs {
   readonly closed: boolean;
   home(): Promise<string>;

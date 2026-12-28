@@ -7,6 +7,7 @@ main { flex: 1; min-width: 0; max-width: 760px; padding: 16px 24px; }
 h3 { margin: 12px 0 6px; font-size: 1em; font-weight: 600; }
 .row { display: flex; gap: 6px; align-items: center; }
 .hint { margin: 4px 0 0; color: var(--vscode-descriptionForeground); font-size: .92em; overflow-wrap: anywhere; }
+.hint.warn { color: var(--vscode-editorWarning-foreground); }
 .wide { grid-column: 1 / -1; }
 
 section { display: grid; grid-template-columns: 130px minmax(0, 1fr); gap: 10px 12px; align-items: start; }

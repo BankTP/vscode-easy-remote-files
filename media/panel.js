@@ -47,7 +47,7 @@ function showTitle() {
 
 // Servers
 
-const blankServer = () => ({ id: '', name: '', scope: newScope, auth: 'password', host: '', port: 22, username: '', keyPath: '', sshHost: '' });
+const blankServer = () => ({ id: '', name: '', scope: newScope, type: 'sftp', auth: 'password', host: '', port: 22, username: '', keyPath: '', sshHost: '' });
 
 function openServer(id) {
   serverId = id;
@@ -58,7 +58,7 @@ function openServer(id) {
   if (id === undefined) return;
 
   const server = { ...blankServer(), ...state.servers.find((s) => s.id === id) };
-  for (const key of ['name', 'scope', 'auth', 'host', 'port', 'username', 'keyPath', 'sshHost']) $(key).value = server[key];
+  for (const key of ['name', 'scope', 'type', 'auth', 'host', 'port', 'username', 'keyPath', 'sshHost']) $(key).value = server[key];
   const stored = state.stored[id] ?? {};
   for (const key of ['password', 'passphrase']) {
     $(key).value = '';
@@ -67,13 +67,30 @@ function openServer(id) {
   $('savePassword').checked = id === '' || Boolean(stored.password || stored.passphrase);
   $('deleteServer').hidden = id === '';
   $('useServer').hidden = id === '' || !state.folder;
+  shownType = server.type;
   showAuth();
   showScope();
   showResult('servers', '');
 }
 
+const DEFAULT_PORTS = { sftp: 22, ftp: 21, ftps: 21, 'ftps-implicit': 990 };
+/** Type before a change, to tell whether the port was the usual one. */
+let shownType = 'sftp';
+
+function changeType() {
+  const type = $('type').value;
+  if (!$('port').value || Number($('port').value) === DEFAULT_PORTS[shownType]) $('port').value = DEFAULT_PORTS[type];
+  shownType = type;
+  showAuth();
+}
+
+/** FTP knows only passwords. */
+const authOf = () => ($('type').value === 'sftp' ? $('auth').value : 'password');
+
 function showAuth() {
-  const auth = $('auth').value;
+  const auth = authOf();
+  for (const el of document.querySelectorAll('[data-type]')) el.hidden = el.dataset.type !== $('type').value;
+  $('typeHint').hidden = $('type').value !== 'ftp';
   for (const el of document.querySelectorAll('[data-auth]')) el.hidden = !el.dataset.auth.split(' ').includes(auth);
   if (auth === 'sshConfig') post('resolveSsh', { host: $('sshHost').value });
 }
@@ -91,7 +108,7 @@ function serverDraft() {
   const value = (id) => $(id).value;
   return {
     server: {
-      id: serverId, type: 'sftp', name: value('name'), auth: value('auth'), host: value('host'), port: Number(value('port')),
+      id: serverId, type: value('type'), name: value('name'), auth: authOf(), host: value('host'), port: Number(value('port')),
       username: value('username'), keyPath: value('keyPath'), sshHost: value('sshHost'),
     },
     scope: value('scope'),
@@ -306,6 +323,7 @@ $('testServer').onclick = () => request('testServer', { draft: serverDraft() }, 
 $('useServer').onclick = () => { openTarget('', serverId); showPage('project'); $('remoteRoot').focus(); };
 $('deleteServer').onclick = () => post('deleteServer', { id: serverId });
 $('scope').onchange = showScope;
+$('type').onchange = changeType;
 $('auth').onchange = showAuth;
 $('sshHost').oninput = showAuth;
 $('browseKey').onclick = () => post('browseKey');
