@@ -2,7 +2,7 @@
   "name": "easy-remote-files",
   "displayName": "Easy Remote Files",
   "description": "Upload and download files over SFTP: set up a server once, map project folders to it, and transfer from the context menu or on save.",
-  "version": "0.12.6",
+  "version": "0.13.0",
   "publisher": "banktp",
   "license": "MIT",
   "repository": {
@@ -196,6 +196,10 @@
       {
         "id": "easyRemoteFiles.menu",
         "label": "Easy Remote Files"
+      },
+      {
+        "id": "easyRemoteFiles.scmMenu",
+        "label": "Easy Remote Files"
       }
     ],
     "menus": {
@@ -240,6 +244,53 @@
           "command": "easyRemoteFiles.uploadOnSaveFailed",
           "when": "resourceScheme == file && easyRemoteFiles.hasTargets && resourcePath in easyRemoteFiles.onSave && resourcePath in easyRemoteFiles.uploadFailed",
           "group": "navigation@90"
+        }
+      ],
+      "scm/resourceState/context": [
+        {
+          "submenu": "easyRemoteFiles.scmMenu",
+          "group": "6_deployment",
+          "when": "workspaceFolderCount > 0"
+        }
+      ],
+      "scm/resourceFolder/context": [
+        {
+          "submenu": "easyRemoteFiles.scmMenu",
+          "group": "6_deployment",
+          "when": "workspaceFolderCount > 0"
+        }
+      ],
+      "scm/resourceGroup/context": [
+        {
+          "submenu": "easyRemoteFiles.scmMenu",
+          "group": "6_deployment",
+          "when": "workspaceFolderCount > 0"
+        }
+      ],
+      "easyRemoteFiles.scmMenu": [
+        {
+          "command": "easyRemoteFiles.upload",
+          "group": "1_upload@1"
+        },
+        {
+          "command": "easyRemoteFiles.uploadTo",
+          "group": "1_upload@2"
+        },
+        {
+          "command": "easyRemoteFiles.download",
+          "group": "2_download@1"
+        },
+        {
+          "command": "easyRemoteFiles.downloadFrom",
+          "group": "2_download@2"
+        },
+        {
+          "command": "easyRemoteFiles.showLog",
+          "group": "3_config@1"
+        },
+        {
+          "command": "easyRemoteFiles.configure",
+          "group": "3_config@2"
         }
       ],
       "easyRemoteFiles.menu": [

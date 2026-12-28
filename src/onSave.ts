@@ -7,7 +7,7 @@ import type { TransferHistory } from './history.ts';
 import { excludeFilter, PathMapper } from './mapping.ts';
 import { isOn, move, NOTHING, turn, type Selection } from './selection.ts';
 import { listTargets, type ProjectState, type TargetNode } from './targets.ts';
-import { planUpload, upload, type Job } from './transfer.ts';
+import { DELETED, planUpload, upload, type Job } from './transfer.ts';
 
 /** A connection stays open this long after an upload, so that the next save does not have to connect again. */
 const IDLE_MS = 5 * 60_000;
@@ -324,7 +324,9 @@ export class OnSaveUploads implements vscode.Disposable {
       const { fs } = lane.session!;
       const plan = await planUpload(files, mapper, excluded, signal);
       const results = new Map<Job, string | undefined>();
-      for (const { path: local, reason } of plan.failed) results.set({ local, remote: mapper.toRemote(local) ?? '' }, reason);
+      // A saved file that is gone before its upload did not reach the server.
+      const missing = plan.skipped.filter((s) => s.reason === DELETED);
+      for (const { path: local, reason } of [...plan.failed, ...missing]) results.set({ local, remote: mapper.toRemote(local) ?? '' }, reason);
       await upload(plan, fs, { log: this.connector.log, signal, onProgress: () => {}, onFile: (job, error) => results.set(job, error) });
       if (!fs.closed || signal.aborted) return results;
       this.disconnect(lane);

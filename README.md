@@ -52,6 +52,8 @@ Right-click a file or folder in the Explorer, in the editor or on an editor tab,
 - **Upload to Default Target / Download from Default Target** use the project's default target. If there are several and none is the default, you are asked.
 - **Upload to… / Download from…** always ask for the target.
 
+In the **Source Control** view, right-click a changed file, a folder or a group such as **Changes** for the same upload and download commands. The file on disk is uploaded, also for staged changes. Files that were deleted locally are skipped.
+
 You can select several files. The result of each one (`OK`, or `FAILED` with the reason) is in the **Easy Remote Files** output channel, and a notification sums up the transfer.
 
 Good to know:
@@ -191,6 +193,8 @@ npm run package   # type check, build and create the .vsix
 
 - **Upload to Default Target / Download from Default Target** ใช้ target หลักของโปรเจกต์ ถ้ายังไม่ได้ตั้งไว้และมีหลายอันจะให้เลือก
 - **Upload to… / Download from…** เลือก target เองทุกครั้ง
+
+ในหน้า **Source Control** คลิกขวาที่ไฟล์ที่ยังไม่ commit ที่โฟลเดอร์ หรือที่กลุ่มอย่าง **Changes** ก็อัปโหลดและดาวน์โหลดได้เหมือนกัน ไฟล์ที่ส่งคือไฟล์ปัจจุบันในเครื่อง แม้จะเป็นไฟล์ที่ stage ไว้ ส่วนไฟล์ที่ลบในเครื่องแล้วจะถูกข้าม
 
 เลือกหลายไฟล์พร้อมกันได้ ผลของแต่ละไฟล์แสดงในช่อง Output ชื่อ **Easy Remote Files** (`OK` หรือ `FAILED` พร้อมสาเหตุ) และมีสรุปแจ้งเตือนเมื่อเสร็จ
 

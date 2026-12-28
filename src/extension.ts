@@ -151,10 +151,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (choice === 'Turn Off Upload on Save') await turnOff(file);
     }),
 
-    command('upload', (uri?: vscode.Uri, all?: vscode.Uri[]) => transfers.start('upload', false, uri, all)),
-    command('uploadTo', (uri?: vscode.Uri, all?: vscode.Uri[]) => transfers.start('upload', true, uri, all)),
-    command('download', (uri?: vscode.Uri, all?: vscode.Uri[]) => transfers.start('download', false, uri, all)),
-    command('downloadFrom', (uri?: vscode.Uri, all?: vscode.Uri[]) => transfers.start('download', true, uri, all)),
+    command('upload', (...args) => transfers.start('upload', false, ...menuFiles(args))),
+    command('uploadTo', (...args) => transfers.start('upload', true, ...menuFiles(args))),
+    command('download', (...args) => transfers.start('download', false, ...menuFiles(args))),
+    command('downloadFrom', (...args) => transfers.start('download', true, ...menuFiles(args))),
   );
 }
 
@@ -171,6 +171,21 @@ function openFolder(): vscode.WorkspaceFolder {
   const folder = currentFolder();
   if (!folder) throw new Error('Open a folder first');
   return folder;
+}
+
+/**
+ * The Explorer and editor menus pass a URI and the list of selected URIs. Source Control passes each
+ * selected change, or each group of changes, as an argument of its own; this turns them into the same form.
+ */
+function menuFiles(args: any[]): [uri?: vscode.Uri, all?: vscode.Uri[]] {
+  if (!args[0] || args[0] instanceof vscode.Uri) return [args[0], args[1]];
+  const changes: (vscode.SourceControlResourceState | undefined)[] = args.flatMap((arg) => arg?.resourceStates ?? [arg]);
+  // A file with both staged and unstaged changes is listed twice.
+  const files = new Map(changes.flatMap((c) => (c?.resourceUri instanceof vscode.Uri ? [[c.resourceUri.toString(), c.resourceUri]] : [])));
+  // Without this check the command would fall back to the open file.
+  if (!files.size) throw new Error('There are no changed files here');
+  const uris = [...files.values()];
+  return [uris[0], uris];
 }
 
 /** The files a menu command was used on, or the open file. */
