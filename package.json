@@ -2,7 +2,7 @@
   "name": "easy-remote-files",
   "displayName": "Easy Remote Files",
   "description": "Upload and download files over SFTP, FTPS and FTP, and browse and edit files on the server. Set up a server once and map project folders to it.",
-  "version": "0.18.0",
+  "version": "0.18.1",
   "publisher": "banktp",
   "license": "MIT",
   "repository": {

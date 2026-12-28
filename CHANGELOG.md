@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1
+
+- Donation link in the README.
+
 ## 0.18.0
 
 - **Files** tab in the sidebar: browse the server of a target, or any server, over SFTP, FTPS and FTP.
