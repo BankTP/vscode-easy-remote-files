@@ -9,6 +9,7 @@ import { after, before, describe, test } from 'node:test';
 import { connect, type ConnectOptions, type HostKeyQuestion, type ServerConfig } from '../src/connection.ts';
 import { HostKeyStore } from '../src/hostKeys.ts';
 import { excludeFilter, PathMapper } from '../src/mapping.ts';
+import { exists, listFolder, readRemote, remove, writeRemote } from '../src/remoteFiles.ts';
 import { download, isSafeName, planDownload, planUpload, upload } from '../src/transfer.ts';
 
 const SSHD = '/usr/sbin/sshd';
@@ -211,6 +212,41 @@ Host proxied
     fs.mkdirSync(at('srv/deep/clash'));
     const clash = await planUpload([at('p/clash')], new PathMapper(at('p'), target), excluded, run.signal);
     assert.equal((await upload(clash, s.fs, run)).failed, 1);
+    s.close();
+  });
+
+  test('browses, edits, renames and deletes', async () => {
+    reset();
+    const s = await connect(byKey('plain'), options());
+    write('b/keep/precious', 'x');
+    write('b/www/file10', '12345');
+    write('b/www/file9', '');
+    write('b/www/sub/deep/x', '');
+    fs.symlinkSync(at('b/keep'), at('b/www/dirlink'));
+    fs.symlinkSync('nowhere', at('b/www/broken'));
+    fs.symlinkSync('file10', at('b/www/link'));
+    const listed = await listFolder(s.fs, at('b/www'));
+    assert.deepEqual(listed.map((e) => [e.name, e.type, e.link]), [
+      ['dirlink', 'dir', true], ['sub', 'dir', false], ['broken', 'other', true], ['file9', 'file', false], ['file10', 'file', false], ['link', 'file', true],
+    ]);
+    assert.equal(listed[4].size, 5);
+    assert.ok(Math.abs(listed[4].modified! - Date.now()) < 60_000);
+
+    await writeRemote(s.fs, at('b/www/link'), Buffer.from('ไทย'));
+    assert.equal(fs.readFileSync(at('b/www/file10'), 'utf8'), 'ไทย');
+    assert.equal((await readRemote(s.fs, at('b/www/file10'))).toString(), 'ไทย');
+    await writeRemote(s.fs, at('b/www/new'), Buffer.alloc(0));
+    assert.equal((await readRemote(s.fs, at('b/www/new'))).length, 0);
+    await s.fs.rename(at('b/www/new'), at('b/www/renamed'));
+    assert.deepEqual([await exists(s.fs, at('b/www/new')), await exists(s.fs, at('b/www/renamed')), await exists(s.fs, at('b/www/broken'))], [false, true, true]);
+
+    const { signal } = new AbortController();
+    await assert.rejects(remove(s.fs, at('b/www/sub'), signal, false));
+    await assert.rejects(remove(s.fs, at('b/www'), AbortSignal.abort()));
+    assert.ok(fs.existsSync(at('b/www/sub/deep/x')));
+    await remove(s.fs, at('b/www'), signal);
+    assert.ok(!fs.existsSync(at('b/www')));
+    assert.equal(fs.readFileSync(at('b/keep/precious'), 'utf8'), 'x');
     s.close();
   });
 

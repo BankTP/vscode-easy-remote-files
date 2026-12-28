@@ -11,6 +11,7 @@ import { CertificateStore } from '../src/certificates.ts';
 import type { Protocol, ServerConfig } from '../src/connection.ts';
 import { connectFtp, type CertificateQuestion, type FtpOptions } from '../src/ftp.ts';
 import { PathMapper } from '../src/mapping.ts';
+import { exists, listFolder, readRemote, remove, writeRemote } from '../src/remoteFiles.ts';
 import { download, planDownload, planUpload, upload } from '../src/transfer.ts';
 
 const VSFTPD = '/usr/sbin/vsftpd';
@@ -87,6 +88,38 @@ describe('with vsftpd', { skip: !fs.existsSync(VSFTPD) }, () => {
   });
 
   for (const type of ['ftp', 'ftps', 'ftps-implicit'] as const) {
+    test(`${type}: browses, edits, renames and deletes`, async () => {
+      const base = `srv/${type}-browse`;
+      write(`${base}/keep/precious`, 'x');
+      write(`${base}/www/a ไทย [1].txt`, '12345');
+      write(`${base}/www/sub dir/deep/.hidden`, '');
+      fs.symlinkSync(at(base, 'keep'), at(base, 'www/dirlink'));
+      const s = await connectFtp(server(type), options());
+      const www = at(base, 'www');
+      const listed = await listFolder(s.fs, www);
+      assert.deepEqual(listed.map((e) => [e.name, e.type, e.link, e.type === 'file' ? e.size : 0]), [
+        ['dirlink', 'dir', true, 0], ['sub dir', 'dir', false, 0], ['a ไทย [1].txt', 'file', false, 5],
+      ]);
+      const stat = await s.fs.stat(`${www}/a ไทย [1].txt`);
+      assert.ok(Math.abs(stat!.modified! - Date.now()) < 60_000);
+
+      await writeRemote(s.fs, `${www}/a ไทย [1].txt`, Buffer.from('new'));
+      assert.equal((await readRemote(s.fs, `${www}/a ไทย [1].txt`)).toString(), 'new');
+      await writeRemote(s.fs, `${www}/empty`, Buffer.alloc(0));
+      await s.fs.rename(`${www}/empty`, `${www}/re named`);
+      assert.deepEqual([await exists(s.fs, `${www}/empty`), await exists(s.fs, `${www}/re named`)], [false, true]);
+
+      const { signal } = new AbortController();
+      await assert.rejects(remove(s.fs, `${www}/sub dir`, signal, false));
+      // Even when the server lists the link as a folder.
+      await remove(s.fs, `${www}/dirlink`, signal, true);
+      fs.symlinkSync(at(base, 'keep'), at(base, 'www/dirlink'));
+      await remove(s.fs, www, signal);
+      assert.ok(!fs.existsSync(www));
+      assert.equal(fs.readFileSync(at(base, 'keep/precious'), 'utf8'), 'x');
+      s.close();
+    });
+
     test(`${type}: uploads and downloads trees`, async () => {
       const big = Buffer.alloc(3_000_000, 'abc123');
       write(`${type}/a ไทย [1].txt`, 'one');

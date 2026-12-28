@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.18.1
+
+- Donation link in the README.
+
+## 0.18.0
+
+- **Files** tab in the sidebar: browse the server of a target, or any server, over SFTP, FTPS and FTP.
+- Open a file on the server and save it there. You are warned if it changed on the server in the meantime.
+- Create, rename and delete files and folders on the server, upload files into a folder, download to the project or anywhere else, and compare with the file in the project.
+
 ## 0.17.0
 
 - FTP and FTPS, with explicit or implicit TLS. Choose the **Type** in the settings of a server.

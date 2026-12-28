@@ -8,7 +8,7 @@ import { Client, enterPassiveModeIPv6, FileType, FTPError, type FTPContext } fro
 import { connectForPassiveTransfer, parsePasvResponse } from 'basic-ftp/dist/transfer.js';
 import type { CertificateStore } from './certificates.ts';
 import { CancelledError, type ConnectOptions, type ServerConfig, type Session } from './connection.ts';
-import type { RemoteEntry, RemoteFs } from './remoteFs.ts';
+import type { RemoteEntry, RemoteFs, RemoteStat } from './remoteFs.ts';
 
 /** FTP runs one command at a time, so files are transferred in parallel over this many connections. */
 const MAX_CONNECTIONS = 3;
@@ -244,7 +244,7 @@ export class FtpFs implements RemoteFs {
   }
 
   /** FTP has no such command, so this combines the ones that every server has. */
-  async stat(target: string): Promise<{ type: RemoteEntry['type']; size: number } | undefined> {
+  async stat(target: string): Promise<RemoteStat | undefined> {
     if (target === '/') return { type: 'dir', size: 0 };
     return this.use(async (client) => {
       if (await succeeds(client.cd(target))) return { type: 'dir', size: 0 };
@@ -252,12 +252,18 @@ export class FtpFs implements RemoteFs {
         if (client.closed) throw e;
         return undefined;
       });
-      if (size !== undefined) return { type: 'file', size };
+      if (size !== undefined) {
+        const modified = await client.lastMod(target).catch((e: Error) => {
+          if (client.closed) throw e;
+          return undefined;
+        });
+        return { type: 'file', size, modified: modified?.getTime() };
+      }
       // Not every server tells sizes, and a folder can exist without being accessible.
       if (!(await succeeds(client.cd(path.posix.dirname(target))))) return undefined;
       const found = (await client.list()).find((f) => f.name === path.posix.basename(target));
       const type = found && typeOf(found.type);
-      return !type || type === 'symlink' ? undefined : { type, size: found.size };
+      return !type || type === 'symlink' ? undefined : { type, size: found.size, modified: found.modifiedAt?.getTime() };
     });
   }
 
@@ -267,7 +273,7 @@ export class FtpFs implements RemoteFs {
       await client.cd(dir);
       return (await client.list())
         .filter((f) => f.name !== '.' && f.name !== '..')
-        .map((f) => ({ name: f.name, type: typeOf(f.type) }));
+        .map((f) => ({ name: f.name, type: typeOf(f.type), size: f.size, modified: f.modifiedAt?.getTime() }));
     });
   }
 
@@ -284,6 +290,22 @@ export class FtpFs implements RemoteFs {
 
   get(remote: string, local: string): Promise<void> {
     return this.use(async (client) => void (await client.downloadTo(local, remote)));
+  }
+
+  rename(from: string, to: string): Promise<void> {
+    return this.use(async (client) => void (await client.rename(from, to)));
+  }
+
+  unlink(target: string): Promise<void> {
+    return this.use(async (client) => void (await client.remove(target)));
+  }
+
+  rmdir(dir: string): Promise<void> {
+    return this.use(async (client) => {
+      // The folder may be the current one, which some servers refuse to delete.
+      await client.cd('/');
+      await client.send(`RMD ${dir}`);
+    });
   }
 }
 

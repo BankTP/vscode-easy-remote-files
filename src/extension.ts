@@ -1,17 +1,35 @@
+import * as path from 'node:path';
 import * as vscode from 'vscode';
 import { currentFolder, deleteHost, deleteTarget, duplicateHost, duplicateTarget, listHosts, migrateSettings, readProject, saveProject, SecretStore, SECTION, settings, type Host } from './config.ts';
 import { CancelledError, type Session } from './connection.ts';
 import { Connector } from './connector.ts';
+import { RemoteExplorer, resolve, type RemoteRef } from './explorer.ts';
 import { TransferHistory, type TransferRecord } from './history.ts';
 import { excludeFilter, PathMapper } from './mapping.ts';
 import { activeFile, OnSaveMarks, OnSaveRules, OnSaveUploads } from './onSave.ts';
 import { ConfigPanel, type Focus } from './panel.ts';
+import { RemoteDocs } from './remoteDocs.ts';
+import { listFolder } from './remoteFiles.ts';
+import type { RemoteFs } from './remoteFs.ts';
+import { ServerSessions } from './sessions.ts';
 import { Sidebar, type ItemRef } from './sidebar.ts';
 import { DefaultTargetItem } from './statusBar.ts';
 import { defaultTarget, listTargets, ProjectState, serverAddress, type TargetNode } from './targets.ts';
-import { download, formatBytes, planDownload, planUpload, upload, type Plan, type Result } from './transfer.ts';
+import { download, formatBytes, isSafeName, planDownload, planUpload, upload, type Plan, type Result } from './transfer.ts';
 
 type Direction = 'upload' | 'download';
+
+interface Transfer {
+  direction: Direction;
+  title: string;
+  server: Host;
+  /** Unset for a server that is used without a target. */
+  node?: TargetNode;
+  /** Lists what to transfer, once the server is connected. */
+  plan(fs: RemoteFs, signal: AbortSignal): Promise<Plan>;
+  /** Open files to save first. */
+  save?: string[];
+}
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const log = vscode.window.createOutputChannel('Easy Remote Files', { log: true });
@@ -38,6 +56,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const uploads = new OnSaveUploads(onSave, connector, secrets, history);
   const marks = new OnSaveMarks(onSave, uploads);
   const transfers = new Transfers(connector, secrets, history, uploads, configure);
+  const sessions = new ServerSessions(connector, secrets);
+  const docs = new RemoteDocs(sessions, log);
+  const explorer = new RemoteExplorer(sessions, docs, state, log);
+  const sidebar = new Sidebar(context.extensionUri, onSave, history, explorer);
 
   const command = (name: string, run: (...args: any[]) => unknown) =>
     vscode.commands.registerCommand(`${SECTION}.${name}`, async (...args) => {
@@ -77,7 +99,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     onSave,
     uploads,
     marks,
-    new Sidebar(context.extensionUri, onSave, history),
+    sessions,
+    docs,
+    explorer,
+    sidebar,
     command('configure', () => configure({})),
     command('showLog', () => log.show(true)),
     command('clearTransfers', () => history.clear()),
@@ -128,6 +153,31 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (!node || !(await deleteTarget(node.folder, node.target.name))) return;
       await onSave.removeTarget(node.folder, node.target.name);
       await ConfigPanel.refresh();
+    }),
+
+    command('browseServer', async (item?: ItemRef) => {
+      const server = await chooseServer(item, 'Show the files of…');
+      if (server) await sidebar.show('files', await explorer.browse('server', server.id, server.folder));
+    }),
+    command('browseTarget', async (item?: ItemRef) => {
+      const node = await chooseTarget(item, 'Show the files of…');
+      if (node) await sidebar.show('files', await explorer.browse('target', node.target.name, node.folder));
+    }),
+    command('toggleRemote', (ref: RemoteRef) => explorer.toggle(ref)),
+    command('showMoreRemote', (ref: RemoteRef) => explorer.showMore(ref)),
+    command('refreshRemote', (ref?: RemoteRef) => explorer.refresh(ref?.under ? ref : undefined)),
+    command('collapseRemote', () => explorer.collapseAll()),
+    command('openRemote', (ref: RemoteRef) => explorer.openFile(ref)),
+    command('compareRemote', (ref: RemoteRef) => explorer.compare(ref)),
+    command('newRemoteFile', (ref: RemoteRef) => explorer.newFile(ref)),
+    command('newRemoteFolder', (ref: RemoteRef) => explorer.newFolder(ref)),
+    command('renameRemote', (ref: RemoteRef) => explorer.rename(ref)),
+    command('deleteRemote', (ref: RemoteRef) => explorer.delete(ref)),
+    command('copyRemotePath', async (ref: RemoteRef) => vscode.env.clipboard.writeText((await resolve(ref)).ref.path)),
+    command('downloadRemote', (ref: RemoteRef) => transfers.downloadRemote(ref)),
+    command('downloadRemoteTo', (ref: RemoteRef) => transfers.downloadRemoteTo(ref)),
+    command('uploadRemote', async (ref: RemoteRef) => {
+      if (await transfers.uploadRemote(ref)) await explorer.refresh(ref);
     }),
 
     command('turnOnUploadOnSave', turnOn),
@@ -252,21 +302,82 @@ class Transfers {
     const targets = await listTargets(folder);
     const preset = defaultTarget(targets);
     const node = !choose && preset ? preset : await pickTarget(direction === 'upload' ? 'Upload to…' : 'Download from…', targets);
-    if (!node) return;
-    if (!node.server) {
-      const choice = await vscode.window.showWarningMessage(`Easy Remote Files: The server of "${node.target.name}" was deleted. Choose another one.`, 'Configure…');
-      if (choice) this.configure({ page: 'project', targetName: node.target.name, folder });
-      return;
-    }
-    const mapper = new PathMapper(folder.uri.fsPath, node.target);
-    const { exclude } = await readProject(folder);
-    await this.run(direction, node, node.server, uris.map((u) => u.fsPath), mapper, excludeFilter(exclude));
+    const server = node && (await this.serverOf(node));
+    if (!node || !server) return;
+    await this.run(await this.projectTransfer(direction, node, server, uris.map((u) => u.fsPath)));
   }
 
-  private async run(direction: Direction, node: TargetNode, server: Host, paths: string[], mapper: PathMapper, excluded: (p: string) => boolean): Promise<void> {
+  /** Transfers local paths of a project, where its mappings say. */
+  private async projectTransfer(direction: Direction, node: TargetNode, server: Host, paths: string[]): Promise<Transfer> {
+    const mapper = new PathMapper(node.folder.uri.fsPath, node.target);
+    const excluded = excludeFilter((await readProject(node.folder)).exclude);
+    return direction === 'upload'
+      ? { direction, node, server, title: `Upload to ${node.target.name}`, save: paths, plan: (_, signal) => planUpload(paths, mapper, excluded, signal) }
+      : { direction, node, server, title: `Download from ${node.target.name}`, plan: (remote, signal) => planDownload(paths, mapper, excluded, remote, signal) };
+  }
+
+  private async serverOf(node: TargetNode): Promise<Host | undefined> {
+    if (node.server) return node.server;
+    const choice = await vscode.window.showWarningMessage(`Easy Remote Files: The server of "${node.target.name}" was deleted. Choose another one.`, 'Configure…');
+    if (choice) this.configure({ page: 'project', targetName: node.target.name, folder: node.folder });
+    return undefined;
+  }
+
+  /** Downloads a file or folder of the Files tab to where it belongs in the project. */
+  async downloadRemote(ref: RemoteRef): Promise<void> {
+    const { node, server, local } = await resolve(ref);
+    if (!node || !local) throw new Error(`${ref.path} does not belong to a folder of the project. Use Download to…`);
+    await this.run(await this.projectTransfer('download', node, server, [local]));
+  }
+
+  /** Downloads a file or folder of the Files tab into a folder the user chooses. */
+  async downloadRemoteTo(ref: RemoteRef): Promise<void> {
+    const { server } = await resolve(ref);
+    const [folder] = (await vscode.window.showOpenDialog({ title: `Download ${ref.path} to…`, openLabel: 'Download Here', canSelectFiles: false, canSelectFolders: true })) ?? [];
+    if (!folder) return;
+    const name = path.posix.basename(ref.path) || server.name.replace(/[\\/:*?"<>|]/g, '-');
+    if (!isSafeName(name)) throw new Error(`"${name}" is not a valid name on this computer`);
+    const local = path.join(folder.fsPath, name);
+    const mapper = new PathMapper(local, { localRoot: '', remoteRoot: ref.path, mappings: [] });
+    await this.run({
+      direction: 'download',
+      server,
+      title: `Download from ${server.name}`,
+      plan: (remote, signal) => planDownload([local], mapper, () => false, remote, signal),
+    });
+  }
+
+  /** Uploads files the user chooses into a folder of the Files tab. Returns false when nothing was sent. */
+  async uploadRemote(ref: RemoteRef): Promise<boolean> {
+    const { server } = await resolve(ref);
+    const chosen = await vscode.window.showOpenDialog({
+      title: `Upload to ${ref.path}`,
+      openLabel: 'Upload',
+      canSelectMany: true,
+      canSelectFiles: true,
+      // Other systems cannot offer files and folders in one dialog.
+      canSelectFolders: process.platform === 'darwin',
+    });
+    if (!chosen?.length) return false;
+    const paths = chosen.map((u) => u.fsPath);
+    const mapper = new PathMapper(path.dirname(paths[0]), { localRoot: '', remoteRoot: ref.path, mappings: [] });
+    await this.run({
+      direction: 'upload',
+      server,
+      title: `Upload to ${server.name}`,
+      save: paths,
+      plan: async (remote, signal) => {
+        const present = new Set((await listFolder(remote, ref.path)).map((e) => e.name));
+        await confirmReplace(paths.map((p) => path.basename(p)).filter((name) => present.has(name)), ref.path, server.name);
+        return planUpload(paths, mapper, () => false, signal);
+      },
+    });
+    return true;
+  }
+
+  private async run({ direction, title, node, server, plan: makePlan, save }: Transfer): Promise<void> {
     const { log } = this.connector;
     const showLog = settings().get<string>('showLog', 'always');
-    const title = direction === 'upload' ? `Upload to ${node.target.name}` : `Download from ${node.target.name}`;
     if (showLog === 'always') log.show(true);
     log.info(`── ${title}: started`);
 
@@ -274,7 +385,7 @@ class Transfers {
     const record = this.history.start(title, direction);
     let session: Session | undefined;
     try {
-      if (direction === 'upload') await saveOpenFiles(paths, (doc) => this.onSave.saveFor(node, doc));
+      if (save) await saveOpenFiles(save, async (doc) => (node ? this.onSave.saveFor(node, doc) : doc.save()));
       const outcome = await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Notification, title: `Easy Remote Files: ${title}`, cancellable: true },
         async (progress, token) => {
@@ -288,14 +399,12 @@ class Transfers {
           if (abort.signal.aborted) throw new CancelledError();
           const { fs } = session;
           progress.report({ message: 'listing files…' });
-          const plan = direction === 'upload'
-            ? await planUpload(paths, mapper, excluded, abort.signal)
-            : await planDownload(paths, mapper, excluded, fs, abort.signal);
+          const plan = await makePlan(fs, abort.signal);
           if (abort.signal.aborted) throw new CancelledError();
           for (const { path, reason } of plan.skipped) log.info(`Skipped ${path} (${reason})`);
           if (direction === 'download') {
             protectUnsaved(plan);
-            await confirmOverwrite(plan, node.target.name);
+            await confirmOverwrite(plan, node?.target.name ?? server.name);
           }
           for (const { path, reason } of plan.failed) record.problem(path, reason);
 
@@ -305,7 +414,7 @@ class Transfers {
             signal: abort.signal,
             onFile: (job, error) => {
               record.file(job, error);
-              if (direction === 'upload') this.onSave.report(node, job.local, error);
+              if (direction === 'upload' && node) this.onSave.report(node, job.local, error);
             },
             onProgress: (done, total, job) => {
               progress.report({
@@ -331,7 +440,7 @@ class Transfers {
       if (showLog === 'onError') log.show(true);
       const choice = await vscode.window.showErrorMessage(`Easy Remote Files: ${title} failed: ${(e as Error).message}`, 'Show Log', 'Configure…');
       if (choice === 'Show Log') log.show(true);
-      if (choice === 'Configure…') this.configure({ page: 'servers', serverId: server.id, folder: node.folder });
+      if (choice === 'Configure…') this.configure({ page: 'servers', serverId: server.id, folder: node?.folder ?? server.folder });
     } finally {
       session?.close();
     }
@@ -385,6 +494,18 @@ function protectUnsaved(plan: Plan): void {
     plan.failed.push({ path: local, reason: 'has unsaved changes; save or revert it first' });
     return false;
   });
+}
+
+/** Files picked in a dialog can meet others on the server that the user does not expect. */
+async function confirmReplace(names: string[], dir: string, serverName: string): Promise<void> {
+  if (!names.length) return;
+  const listed = names.slice(0, 10).join('\n') + (names.length > 10 ? `\n… and ${names.length - 10} more` : '');
+  const choice = await vscode.window.showWarningMessage(
+    `Easy Remote Files: Replace ${names.length} item(s) in ${dir} on ${serverName}?`,
+    { modal: true, detail: `${listed}\n\nFolders are merged: files with the same name are replaced, others are kept.` },
+    'Replace',
+  );
+  if (!choice) throw new CancelledError();
 }
 
 async function confirmOverwrite(plan: Plan, serverName: string): Promise<void> {
