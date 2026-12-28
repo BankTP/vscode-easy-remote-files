@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.0
+
+- The files on your servers open in a tab of their own in the editor area, with size and date columns. Select **Files** in the sidebar to open it.
+- Every file opened from there gets its own tab instead of replacing the one before.
+
 ## 0.18.1
 
 - Donation link in the README.

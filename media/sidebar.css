@@ -2,7 +2,11 @@ body { margin: 0; padding: 0; color: var(--vscode-sideBar-foreground, var(--vsco
 button { padding: 0; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 :focus-visible { outline: 1px solid var(--vscode-focusBorder); outline-offset: -1px; }
 
-[role="tablist"] { position: sticky; top: 0; z-index: 1; display: flex; padding: 0 8px; background: var(--vscode-sideBar-background); border-bottom: 1px solid var(--vscode-panel-border); }
+.tabs { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; padding: 0 8px; background: var(--vscode-sideBar-background); border-bottom: 1px solid var(--vscode-panel-border); }
+[role="tablist"] { display: flex; min-width: 0; }
+#files { display: flex; flex: none; gap: 4px; align-items: center; padding: 0 8px; color: var(--vscode-textLink-foreground); }
+#files:hover { color: var(--vscode-textLink-activeForeground); }
+#files .codicon { font-size: 12px; }
 [role="tab"] { flex: 0 1 auto; min-width: 0; padding: 8px 8px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--vscode-descriptionForeground); border-bottom: 2px solid transparent; }
 [role="tab"]:hover { color: var(--vscode-foreground); }
 [role="tab"][aria-selected="true"] { color: var(--vscode-foreground); font-weight: 600; border-color: var(--vscode-focusBorder); }
@@ -23,6 +27,22 @@ button { padding: 0; font: inherit; color: inherit; background: none; border: 0;
 .row:hover .actions, .row:focus-within .actions { display: flex; }
 .actions button { display: flex; padding: 3px; border-radius: 4px; }
 .actions button:hover { background: var(--vscode-toolbar-hoverBackground); }
+
+/* The Server Files tab in the editor area. */
+.columns, .wide .main { --size: 90px; --modified: 190px; }
+.columns { position: sticky; top: 0; z-index: 1; display: flex; padding: 6px 48px 6px 8px; color: var(--vscode-descriptionForeground); background: var(--vscode-editor-background); border-bottom: 1px solid var(--vscode-panel-border); }
+.columns span:first-child { flex: 1; }
+.columns span:nth-child(2) { flex: none; width: var(--size); text-align: right; }
+.columns span:nth-child(3) { flex: none; box-sizing: border-box; width: var(--modified); padding-left: 24px; }
+.wide .row { padding-right: 48px; }
+.wide .actions { position: absolute; right: 16px; }
+.wide .detail { flex: none; overflow: hidden; text-overflow: ellipsis; opacity: .8; }
+.wide .detail:nth-last-child(2) { width: var(--size); text-align: right; }
+.wide .detail:last-child { box-sizing: border-box; width: var(--modified); padding-left: 18px; }
+.wide .empty { max-width: 320px; }
+@media (max-width: 520px) {
+  .columns span:nth-child(3), .wide .detail:last-child { display: none; }
+}
 
 .empty { padding: 8px 16px; }
 .empty p { margin: 4px 0 12px; }

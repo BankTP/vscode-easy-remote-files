@@ -1,10 +1,13 @@
 const vscode = acquireVsCodeApi();
+// Also draws the Server Files tab in the editor area, which has a single list and no buttons.
 const content = document.getElementById('content');
 const tabButtons = [...document.querySelectorAll('[role="tab"]')];
 
 let tabs;
 /** `toggled` holds the rows the user opened or closed, by key. */
 const view = { tab: 'targets', toggled: {}, ...vscode.getState() };
+if (content.dataset.tab) view.tab = content.dataset.tab;
+else if (!tabButtons.some((b) => b.dataset.tab === view.tab)) view.tab = 'targets';
 
 const element = (tag, properties, ...children) => {
   const el = Object.assign(document.createElement(tag), properties);
@@ -67,6 +70,8 @@ function renderRow(row, depth) {
   if (row.icon) main.append(icon(row.icon, row.tone));
   main.append(element('span', { className: 'label', textContent: row.label }), element('span', { className: 'note', textContent: row.note ?? '' }));
 
+  if (row.details && content.dataset.tab) main.append(...row.details.map((text) => element('span', { className: 'detail', textContent: text })));
+
   const line = element('div', { className: 'row' }, main);
   if (row.actions?.length) {
     line.append(element('div', { className: 'actions' }, ...row.actions.map(({ command, title, icon: name }) => {
@@ -82,20 +87,20 @@ function renderRow(row, depth) {
 }
 
 for (const button of tabButtons) button.onclick = () => selectTab(button.dataset.tab);
-document.querySelector('[role="tablist"]').onkeydown = ({ key }) => {
+document.getElementById('files')?.addEventListener('click', () => run('showFiles'));
+document.querySelector('[role="tablist"]')?.addEventListener('keydown', ({ key }) => {
   const step = { ArrowRight: 1, ArrowLeft: -1 }[key];
   if (!step) return;
   const next = tabButtons.at((tabButtons.findIndex((b) => b.dataset.tab === view.tab) + step) % tabButtons.length);
   selectTab(next.dataset.tab);
   next.focus();
-};
+});
 
 window.addEventListener('message', ({ data }) => {
   if (data.type !== 'tabs') return;
   tabs = data.tabs;
-  if (!data.show) return render();
-  selectTab(data.show.tab);
-  if (data.show.key) content.querySelector(`[data-key="${CSS.escape(data.show.key)}"]`)?.scrollIntoView({ block: 'nearest' });
+  render();
+  if (data.show) content.querySelector(`[data-key="${CSS.escape(data.show)}"]`)?.scrollIntoView({ block: 'nearest' });
 });
 
 document.body.dataset.vscodeContext = JSON.stringify({ webviewSection: 'none', preventDefaultContextMenuItems: true });
