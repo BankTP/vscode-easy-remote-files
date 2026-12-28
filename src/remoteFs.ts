@@ -3,18 +3,29 @@ import type { Client, SFTPWrapper, Stats } from 'ssh2';
 export interface RemoteEntry {
   name: string;
   type: 'file' | 'dir' | 'symlink' | 'other';
+  size?: number;
+  /** In milliseconds since 1970, when the server tells. */
+  modified?: number;
 }
 
-/** What a transfer needs from a server. Implemented for SFTP below and for FTP in ftp.ts. */
+export type RemoteStat = Pick<RemoteEntry, 'type' | 'modified'> & { size: number };
+
+/** What the extension needs from a server. Implemented for SFTP below and for FTP in ftp.ts. */
 export interface RemoteFs {
   readonly closed: boolean;
   home(): Promise<string>;
   /** Follows symlinks. Undefined when the path does not exist. */
-  stat(path: string): Promise<{ type: RemoteEntry['type']; size: number } | undefined>;
+  stat(path: string): Promise<RemoteStat | undefined>;
   list(dir: string): Promise<RemoteEntry[]>;
   mkdir(dir: string): Promise<void>;
   put(local: string, remote: string): Promise<void>;
   get(remote: string, local: string): Promise<void>;
+  /** Servers differ in what happens when `to` exists, so check that first. */
+  rename(from: string, to: string): Promise<void>;
+  /** Deletes a file, or a link without what it leads to. Fails for a folder. */
+  unlink(path: string): Promise<void>;
+  /** Deletes an empty folder. */
+  rmdir(dir: string): Promise<void>;
 }
 
 const MESSAGES: Record<number, string> = {
@@ -61,10 +72,10 @@ export class SftpFs implements RemoteFs {
     return this.call((cb: Callback<string>) => this.sftp.realpath('.', cb));
   }
 
-  async stat(path: string) {
+  async stat(path: string): Promise<RemoteStat | undefined> {
     try {
       const stats = await this.call((cb: Callback<Stats>) => this.sftp.stat(path, cb));
-      return { type: typeOf(stats), size: stats.size };
+      return { type: typeOf(stats), size: stats.size, modified: stats.mtime * 1000 };
     } catch (e) {
       if ((e as { code?: unknown }).code === 2) return undefined;
       throw e;
@@ -76,7 +87,7 @@ export class SftpFs implements RemoteFs {
       this.sftp.readdir(dir, cb as Parameters<SFTPWrapper['readdir']>[1]));
     return items
       .filter((i) => i.filename !== '.' && i.filename !== '..')
-      .map((i) => ({ name: i.filename, type: typeOf(i.attrs) }));
+      .map((i) => ({ name: i.filename, type: typeOf(i.attrs), size: i.attrs.size, modified: i.attrs.mtime * 1000 }));
   }
 
   mkdir(dir: string): Promise<void> {
@@ -89,6 +100,18 @@ export class SftpFs implements RemoteFs {
 
   get(remote: string, local: string): Promise<void> {
     return this.call((cb: Callback<void>) => this.sftp.fastGet(remote, local, cb as (err?: Error | null) => void));
+  }
+
+  rename(from: string, to: string): Promise<void> {
+    return this.call((cb: Callback<void>) => this.sftp.rename(from, to, cb as (err?: Error | null) => void));
+  }
+
+  unlink(path: string): Promise<void> {
+    return this.call((cb: Callback<void>) => this.sftp.unlink(path, cb as (err?: Error | null) => void));
+  }
+
+  rmdir(dir: string): Promise<void> {
+    return this.call((cb: Callback<void>) => this.sftp.rmdir(dir, cb as (err?: Error | null) => void));
   }
 }
 

@@ -62,6 +62,21 @@ export class PathMapper {
     return posix.join(best.remote, rel);
   }
 
+  /** Local path that is uploaded to a server path, or undefined when there is none. */
+  toLocal(remote: string): string | undefined {
+    let best: string | undefined;
+    let depth = -1;
+    for (const pair of this.pairs) {
+      if (!within(posix, pair.remote, remote) || pair.remote.length <= depth) continue;
+      const local = this.path.join(pair.local, ...posix.relative(pair.remote, remote).split('/'));
+      // A more specific mapping can send that local path somewhere else.
+      if (this.toRemote(local) !== remote) continue;
+      best = local;
+      depth = pair.remote.length;
+    }
+    return best;
+  }
+
   /** Folders to walk on the server to download `local`, including mapped folders nested in it. */
   downloadRoots(local: string): PathPair[] {
     const roots: PathPair[] = [];

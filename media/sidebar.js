@@ -29,8 +29,8 @@ function selectTab(name) {
 function render() {
   if (!tabs) return;
   const focused = document.activeElement?.dataset.key;
-  const { rows, empty } = tabs[view.tab];
-  content.replaceChildren(...(rows.length ? rows.flatMap(renderRow) : [renderEmpty(empty)]));
+  const { rows, empty, tree } = tabs[view.tab];
+  content.replaceChildren(...(rows.length ? rows.flatMap((row) => renderRow(row, tree ? 0 : undefined)) : [renderEmpty(empty)]));
   if (focused) content.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
 }
 
@@ -40,11 +40,18 @@ function renderEmpty({ text, action }) {
   return box;
 }
 
-function renderRow(row) {
-  const open = row.children && (view.toggled[row.key] ?? row.open);
+/** `depth` is set in trees. Elsewhere the style sheet indents the only level there is. */
+function renderRow(row, depth) {
+  const remote = row.expanded !== undefined;
+  const open = remote ? row.expanded : row.children && (view.toggled[row.key] ?? row.open);
   const main = element('button', { type: 'button', className: 'main', title: row.tooltip ?? row.label });
   main.dataset.key = row.key;
-  if (row.children) {
+  if (depth !== undefined) main.style.paddingLeft = `${8 + 12 * depth + (remote ? 0 : 22)}px`;
+  if (remote) {
+    main.append(icon(open ? 'chevron-down' : 'chevron-right'));
+    main.setAttribute('aria-expanded', String(open));
+    main.onclick = () => run(row.click, row.item);
+  } else if (row.children) {
     main.append(icon(open ? 'chevron-down' : 'chevron-right'));
     main.setAttribute('aria-expanded', String(Boolean(open)));
     main.onclick = () => {
@@ -53,7 +60,7 @@ function renderRow(row) {
       render();
     };
   } else if (row.click) {
-    main.onclick = () => run(row.click, row.item);
+    main.onclick = () => run(row.click, row.argument ?? row.item);
   } else if (row.file) {
     main.onclick = () => vscode.postMessage({ type: 'open', file: row.file });
   }
@@ -61,7 +68,7 @@ function renderRow(row) {
   main.append(element('span', { className: 'label', textContent: row.label }), element('span', { className: 'note', textContent: row.note ?? '' }));
 
   const line = element('div', { className: 'row' }, main);
-  if (row.actions) {
+  if (row.actions?.length) {
     line.append(element('div', { className: 'actions' }, ...row.actions.map(({ command, title, icon: name }) => {
       const button = element('button', { type: 'button', title, onclick: () => run(command, row.item) }, icon(name));
       button.setAttribute('aria-label', `${title} ${row.label}`);
@@ -70,7 +77,8 @@ function renderRow(row) {
   }
   // VS Code reads this to build the right-click menu and passes it to the chosen command.
   line.dataset.vscodeContext = JSON.stringify({ ...row.item, preventDefaultContextMenuItems: true });
-  return open ? [line, element('div', { className: 'children' }, ...row.children.flatMap(renderRow))] : [line];
+  if (!open || !row.children) return [line];
+  return [line, element('div', { className: 'children' }, ...row.children.flatMap((child) => renderRow(child, depth === undefined ? undefined : depth + 1)))];
 }
 
 for (const button of tabButtons) button.onclick = () => selectTab(button.dataset.tab);
@@ -85,7 +93,9 @@ document.querySelector('[role="tablist"]').onkeydown = ({ key }) => {
 window.addEventListener('message', ({ data }) => {
   if (data.type !== 'tabs') return;
   tabs = data.tabs;
-  render();
+  if (!data.show) return render();
+  selectTab(data.show.tab);
+  if (data.show.key) content.querySelector(`[data-key="${CSS.escape(data.show.key)}"]`)?.scrollIntoView({ block: 'nearest' });
 });
 
 document.body.dataset.vscodeContext = JSON.stringify({ webviewSection: 'none', preventDefaultContextMenuItems: true });

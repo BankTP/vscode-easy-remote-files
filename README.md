@@ -9,8 +9,9 @@ Upload and download files over SFTP, FTPS and FTP from VS Code. [อ่านภ
 - Map project folders to server folders, with several targets per project.
 - Upload and download from the context menu, with a result for every file.
 - Upload on save for single files, folders or the whole project.
+- Browse the server, and open, edit, rename and delete files on it.
 
-Not included yet: a remote file browser, and folder comparison or sync.
+Not included yet: folder comparison or sync.
 
 ## Install
 
@@ -75,7 +76,7 @@ Good to know:
 
 - Uploads save unsaved changes first and **replace files on the server without asking**.
 - Downloads ask before replacing local files, and skip files with unsaved changes.
-- Files are never deleted, neither on the server nor locally.
+- Transfers never delete files, neither on the server nor locally. Only **Delete…** in the **Files** tab does.
 - Files in the **Exclude** list are skipped. By default these are `.git`, `.vscode` and `node_modules`.
 
 ## Upload on save
@@ -99,10 +100,24 @@ Good to know:
 - You can turn it off for single files inside a folder that is on.
 - Your choice stays on this computer and is not written to the project, so teammates don't start uploading too.
 
+## Files on the server
+
+The **Files** tab of the sidebar lists the targets of the project, which open at their server root, and all servers, which open at `/`.
+
+- Click a folder to open it, and a file to edit it. **Saving writes to the server directly**, also with Auto Save. The tab of such a file is marked with `R`.
+- If the file changed on the server since you opened it, you are asked before it is replaced. This needs a server that reports modification times.
+- Right-click for **New File…**, **New Folder…**, **Upload Files Here…**, **Download to Project**, **Download to…**, **Compare with Project File**, **Copy Path**, **Rename…** and **Delete…**.
+- **Download to Project** and **Compare with Project File** are available under a target, for files that belong to a mapped folder.
+- Deleting asks first and cannot be undone. Links are deleted without what they lead to.
+- The list is read when you open a folder. Select **Refresh** to see later changes.
+
+You can also right-click a target or server and choose **Browse Files of Target…** or **Browse Files of Server…**.
+
 ## Sidebar and status bar
 
 - **Target**: the targets of the open project. Click to edit; right-click to set the default, duplicate or delete.
 - **Servers**: grouped into **All Projects** and **Only in This Project**. Click to edit; right-click to use in the project, test, duplicate or delete.
+- **Files**: files on the servers. See [Files on the server](#files-on-the-server).
 - **Transfers**: uploads and downloads of this window, with the result of each file.
 
 The status bar shows the default target, such as `◎ Staging`. Click it to switch.
@@ -149,6 +164,8 @@ npm run package   # type check, build and create the .vsix
 | `src/ftp.ts`, `src/certificates.ts` | FTP and FTPS connections and certificate checks |
 | `src/transfer.ts`, `src/remoteFs.ts` | Uploads and downloads |
 | `src/onSave.ts`, `src/selection.ts` | Upload on save |
+| `src/explorer.ts`, `src/remoteFiles.ts` | Files tab, and changes to files on the server |
+| `src/remoteDocs.ts`, `src/sessions.ts` | Files on the server in the editor, and the connections for them |
 | `src/panel.ts`, `src/sidebar.ts`, `media/` | Settings page and sidebar |
 | `test/` | Tests |
 
@@ -167,8 +184,9 @@ npm run package   # type check, build and create the .vsix
 - จับคู่โฟลเดอร์ในโปรเจกต์กับโฟลเดอร์บน server และมีหลายปลายทางต่อโปรเจกต์ได้
 - อัปโหลดและดาวน์โหลดจากเมนูคลิกขวา พร้อม log ผลของแต่ละไฟล์
 - อัปโหลดอัตโนมัติเมื่อบันทึก เลือกได้เป็นรายไฟล์ รายโฟลเดอร์ หรือทั้งโปรเจกต์
+- ดูไฟล์บน server พร้อมเปิด แก้ไข เปลี่ยนชื่อ และลบได้
 
-ยังไม่มี: หน้าดูไฟล์บน server และการเปรียบเทียบหรือ sync โฟลเดอร์
+ยังไม่มี: การเปรียบเทียบหรือ sync โฟลเดอร์
 
 ### ติดตั้ง
 
@@ -233,7 +251,7 @@ npm run package   # type check, build and create the .vsix
 
 - การอัปโหลดบันทึกไฟล์ที่แก้ค้างอยู่ให้ก่อน และเขียนทับไฟล์บน server โดยไม่ถาม
 - การดาวน์โหลดถามก่อนเขียนทับไฟล์ในเครื่อง และข้ามไฟล์ที่ยังไม่ได้บันทึก
-- ไม่มีการลบไฟล์ ทั้งฝั่ง server และฝั่งเครื่อง
+- การอัปโหลดและดาวน์โหลดไม่ลบไฟล์ ทั้งฝั่ง server และฝั่งเครื่อง การลบมีเฉพาะคำสั่ง **Delete…** ในแท็บ **Files**
 - ไฟล์ในรายการ **Exclude** จะถูกข้าม ค่าเริ่มต้นมี `.git`, `.vscode` และ `node_modules`
 
 ### อัปโหลดเมื่อบันทึก
@@ -260,12 +278,26 @@ npm run package   # type check, build and create the .vsix
 - ผลสำเร็จแสดงในแท็บ **Transfers** และแจ้งเตือนเฉพาะเมื่ออัปโหลดไม่สำเร็จ
 - สิ่งที่เลือกไว้เก็บในเครื่องนี้เท่านั้น ไม่อยู่ในไฟล์ของโปรเจกต์ คนอื่นในทีมจึงไม่เริ่มอัปโหลดตามไปด้วย
 
+### ไฟล์บน server
+
+แท็บ **Files** ในแถบด้านข้างแสดง target ของโปรเจกต์ (เริ่มที่ Server root) และ server ทั้งหมด (เริ่มที่ `/`)
+
+- คลิกโฟลเดอร์เพื่อกาง คลิกไฟล์เพื่อแก้ไข **เมื่อบันทึก ไฟล์จะถูกเขียนลง server ทันที** รวมถึงการบันทึกด้วย Auto Save แท็บของไฟล์แบบนี้มีเครื่องหมาย `R`
+- ถ้าไฟล์บน server เปลี่ยนไปหลังจากเปิด จะถามก่อนเขียนทับ (server ต้องบอกเวลาแก้ไขไฟล์ได้)
+- คลิกขวาเพื่อสร้างไฟล์หรือโฟลเดอร์ อัปโหลดไฟล์เข้าโฟลเดอร์นั้น ดาวน์โหลด เทียบกับไฟล์ในโปรเจกต์ คัดลอก path เปลี่ยนชื่อ หรือลบ
+- **Download to Project** และ **Compare with Project File** ใช้ได้กับไฟล์ใต้ target ที่อยู่ในโฟลเดอร์ที่จับคู่ไว้
+- การลบจะถามก่อนและย้อนกลับไม่ได้ ถ้าเป็น link จะลบเฉพาะตัว link
+- รายการไฟล์ถูกอ่านตอนกางโฟลเดอร์ กด **Refresh** เพื่อดูการเปลี่ยนแปลงหลังจากนั้น
+
+คลิกขวาที่ target หรือ server แล้วเลือก **Browse Files of Target…** หรือ **Browse Files of Server…** ก็ได้
+
 ### แถบด้านข้าง
 
-กด icon โฟลเดอร์ใน Activity Bar มี 3 แท็บ
+กด icon โฟลเดอร์ใน Activity Bar มี 4 แท็บ
 
 - **Target**: target ของโปรเจกต์ที่เปิดอยู่ คลิกเพื่อแก้ไข คลิกขวาเพื่อตั้งเป็นค่าหลัก ทำสำเนา (**Duplicate**) หรือลบ
 - **Servers**: ตัวจัดการ server แยกเป็นกลุ่ม **All Projects** และ **Only in This Project** คลิกเพื่อแก้ไข คลิกขวาเพื่อนำไปใช้ในโปรเจกต์ ทดสอบการเชื่อมต่อ ทำสำเนาพร้อมรหัสผ่านที่บันทึกไว้ (**Duplicate**) หรือลบ
+- **Files**: ไฟล์บน server ดูหัวข้อ [ไฟล์บน server](#ไฟล์บน-server)
 - **Transfers**: ประวัติการอัปโหลดและดาวน์โหลดของหน้าต่างนี้ กางดูผลและสาเหตุของแต่ละไฟล์ได้ ปุ่มด้านบนใช้เปิด log ฉบับเต็มหรือล้างประวัติ
 
 ### แถบสถานะ

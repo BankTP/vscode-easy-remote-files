@@ -45,3 +45,13 @@ test('exclude patterns', () => {
   for (const p of ['.git', 'a/.git/config', 'x/y.log', 'build/out/a', 'dist', 'dist/a']) assert.ok(excluded(p), p);
   for (const p of ['', '.gitignore', 'a/build/out', 'a/dist', 'ylog']) assert.ok(!excluded(p), p);
 });
+
+test('finds the local path of a server path', () => {
+  const mapper = new PathMapper('/work', { localRoot: 'app', remoteRoot: '/srv', mappings: [{ local: '/', remote: '/' }, { local: '/public', remote: '/html' }] });
+  assert.equal(mapper.toLocal('/srv'), '/work/app');
+  assert.equal(mapper.toLocal('/srv/src/a.php'), '/work/app/src/a.php');
+  assert.equal(mapper.toLocal('/srv/html/index.html'), '/work/app/public/index.html');
+  // The local folder "public" is uploaded to "html", so nothing local belongs to this one.
+  assert.equal(mapper.toLocal('/srv/public/x'), undefined);
+  assert.equal(mapper.toLocal('/etc'), undefined);
+});
