@@ -1,5 +1,7 @@
 # Easy Remote Files
 
+[![Buy me a coffee: banktpinthu](https://img.shields.io/badge/%E2%98%95%20Buy%20me%20a%20coffee-banktpinthu-FFDD00)](https://buymeacoffee.com/banktpinthu)
+
 Upload and download files over SFTP, FTPS and FTP from VS Code. [อ่านภาษาไทย](#ภาษาไทย)
 
 ![Settings of a target in Easy Remote Files](docs/target.png)
