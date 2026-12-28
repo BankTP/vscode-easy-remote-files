@@ -68,7 +68,7 @@ type Message =
 
 const VIEW = `${SECTION}.sidebar`;
 
-/** The sidebar: targets, servers and transfers as tabs, and a button for the files on the servers. */
+/** The sidebar: targets, servers and transfers as tabs. */
 export class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
   private readonly extension: vscode.Uri;
   private readonly onSave: OnSaveRules;
@@ -96,13 +96,10 @@ export class Sidebar implements vscode.WebviewViewProvider, vscode.Disposable {
     view.webview.options = { enableScripts: true, localResourceRoots: ['media', 'dist'].map((dir) => vscode.Uri.joinPath(this.extension, dir)) };
     view.webview.onDidReceiveMessage((message: Message) => this.receive(message));
     view.webview.html = page(view.webview, this.extension, { styles: ['dist/codicon.css', 'media/sidebar.css'], script: 'media/sidebar.js' }, `
-<div class="tabs">
-  <div role="tablist">
-    <button type="button" role="tab" data-tab="targets">Target</button>
-    <button type="button" role="tab" data-tab="servers">Servers</button>
-    <button type="button" role="tab" data-tab="transfers">Transfers</button>
-  </div>
-  <button type="button" id="files" title="Show the files on your servers in a new tab">Files <i class="codicon codicon-link-external"></i></button>
+<div role="tablist">
+  <button type="button" role="tab" data-tab="targets">Target</button>
+  <button type="button" role="tab" data-tab="servers">Servers</button>
+  <button type="button" role="tab" data-tab="transfers">Transfers</button>
 </div>
 <div id="content" role="tabpanel"></div>`);
   }

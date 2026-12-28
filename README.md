@@ -104,7 +104,7 @@ Good to know:
 
 ## Files on the server
 
-Select **Files** in the sidebar to open the **Server Files** tab in the editor area. It lists the targets of the project, which open at their server root, and all servers, which open at `/`.
+Right-click a target or server in the sidebar and choose **Browse Files of Target…** or **Browse Files of Server…** to open the **Server Files** tab in the editor area. It lists the targets of the project, which open at their server root, and all servers, which open at `/`.
 
 - Click a folder to open it, and a file to edit it in a tab of its own. **Saving writes to the server directly**, also with Auto Save. The tab of such a file is marked with `R`.
 - If the file changed on the server since you opened it, you are asked before it is replaced. This needs a server that reports modification times.
@@ -112,14 +112,12 @@ Select **Files** in the sidebar to open the **Server Files** tab in the editor a
 - **Download to Project** and **Compare with Project File** are available under a target, for files that belong to a mapped folder.
 - Deleting asks first and cannot be undone. Links are deleted without what they lead to.
 - The list is read when you open a folder. Select **Refresh** to see later changes.
-
-You can also right-click a target or server and choose **Browse Files of Target…** or **Browse Files of Server…**.
+- Closing the **Server Files** tab disconnects from the servers. If you save a server file that is still open, the extension connects again just for that.
 
 ## Sidebar and status bar
 
 - **Target**: the targets of the open project. Click to edit; right-click to set the default, duplicate or delete.
 - **Servers**: grouped into **All Projects** and **Only in This Project**. Click to edit; right-click to use in the project, test, duplicate or delete.
-- **Files**: opens the files on the servers in a new tab. See [Files on the server](#files-on-the-server).
 - **Transfers**: uploads and downloads of this window, with the result of each file.
 
 The status bar shows the default target, such as `◎ Staging`. Click it to switch.
@@ -282,7 +280,7 @@ npm run package   # type check, build and create the .vsix
 
 ### ไฟล์บน server
 
-กด **Files** ในแถบด้านข้างเพื่อเปิดแท็บ **Server Files** ในพื้นที่แก้ไขไฟล์ แท็บนี้แสดง target ของโปรเจกต์ (เริ่มที่ Server root) และ server ทั้งหมด (เริ่มที่ `/`)
+คลิกขวาที่ target หรือ server ในแถบด้านข้าง แล้วเลือก **Browse Files of Target…** หรือ **Browse Files of Server…** เพื่อเปิดแท็บ **Server Files** ในพื้นที่แก้ไขไฟล์ แท็บนี้แสดง target ของโปรเจกต์ (เริ่มที่ Server root) และ server ทั้งหมด (เริ่มที่ `/`)
 
 - คลิกโฟลเดอร์เพื่อกาง คลิกไฟล์เพื่อแก้ไขในแท็บใหม่ **เมื่อบันทึก ไฟล์จะถูกเขียนลง server ทันที** รวมถึงการบันทึกด้วย Auto Save แท็บของไฟล์แบบนี้มีเครื่องหมาย `R`
 - ถ้าไฟล์บน server เปลี่ยนไปหลังจากเปิด จะถามก่อนเขียนทับ (server ต้องบอกเวลาแก้ไขไฟล์ได้)
@@ -290,16 +288,14 @@ npm run package   # type check, build and create the .vsix
 - **Download to Project** และ **Compare with Project File** ใช้ได้กับไฟล์ใต้ target ที่อยู่ในโฟลเดอร์ที่จับคู่ไว้
 - การลบจะถามก่อนและย้อนกลับไม่ได้ ถ้าเป็น link จะลบเฉพาะตัว link
 - รายการไฟล์ถูกอ่านตอนกางโฟลเดอร์ กด **Refresh** เพื่อดูการเปลี่ยนแปลงหลังจากนั้น
-
-คลิกขวาที่ target หรือ server แล้วเลือก **Browse Files of Target…** หรือ **Browse Files of Server…** ก็ได้
+- เมื่อปิดแท็บ **Server Files** จะตัดการเชื่อมต่อกับ server ถ้าบันทึกไฟล์บน server ที่ยังเปิดอยู่ จะเชื่อมต่อใหม่เฉพาะตอนบันทึก
 
 ### แถบด้านข้าง
 
-กด icon โฟลเดอร์ใน Activity Bar มี 3 แท็บ และปุ่ม **Files**
+กด icon โฟลเดอร์ใน Activity Bar มี 3 แท็บ
 
 - **Target**: target ของโปรเจกต์ที่เปิดอยู่ คลิกเพื่อแก้ไข คลิกขวาเพื่อตั้งเป็นค่าหลัก ทำสำเนา (**Duplicate**) หรือลบ
 - **Servers**: ตัวจัดการ server แยกเป็นกลุ่ม **All Projects** และ **Only in This Project** คลิกเพื่อแก้ไข คลิกขวาเพื่อนำไปใช้ในโปรเจกต์ ทดสอบการเชื่อมต่อ ทำสำเนาพร้อมรหัสผ่านที่บันทึกไว้ (**Duplicate**) หรือลบ
-- **Files**: เปิดไฟล์บน server ในแท็บใหม่ ดูหัวข้อ [ไฟล์บน server](#ไฟล์บน-server)
 - **Transfers**: ประวัติการอัปโหลดและดาวน์โหลดของหน้าต่างนี้ กางดูผลและสาเหตุของแต่ละไฟล์ได้ ปุ่มด้านบนใช้เปิด log ฉบับเต็มหรือล้างประวัติ
 
 ### แถบสถานะ

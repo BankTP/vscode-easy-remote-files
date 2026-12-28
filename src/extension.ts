@@ -60,7 +60,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const sessions = new ServerSessions(connector, secrets);
   const docs = new RemoteDocs(sessions, log);
   const explorer = new RemoteExplorer(sessions, docs, state, log);
-  const files = new ExplorerPanel(context.extensionUri, explorer);
+  const files = new ExplorerPanel(context.extensionUri, explorer, sessions);
 
   const command = (name: string, run: (...args: any[]) => unknown) =>
     vscode.commands.registerCommand(`${SECTION}.${name}`, async (...args) => {

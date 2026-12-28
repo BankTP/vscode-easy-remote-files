@@ -162,6 +162,13 @@ export class RemoteExplorer implements vscode.Disposable {
     this.changed.fire();
   }
 
+  /** Forgets what was read, so that the tab starts fresh the next time. */
+  reset(): void {
+    this.open.clear();
+    this.listings.clear();
+    this.shown.clear();
+  }
+
   /** Reads a folder again, with the open folders in it. Without a folder, everything that is open. */
   async refresh(ref?: RemoteRef): Promise<void> {
     if (ref) {

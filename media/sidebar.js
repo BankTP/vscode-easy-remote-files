@@ -87,7 +87,6 @@ function renderRow(row, depth) {
 }
 
 for (const button of tabButtons) button.onclick = () => selectTab(button.dataset.tab);
-document.getElementById('files')?.addEventListener('click', () => run('showFiles'));
 document.querySelector('[role="tablist"]')?.addEventListener('keydown', ({ key }) => {
   const step = { ArrowRight: 1, ArrowLeft: -1 }[key];
   if (!step) return;

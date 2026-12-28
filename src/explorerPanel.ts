@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { SECTION } from './config.ts';
 import type { RemoteExplorer } from './explorer.ts';
+import type { ServerSessions } from './sessions.ts';
 import type { ItemRef, Tab } from './sidebar.ts';
 import { page } from './webview.ts';
 
@@ -13,6 +14,7 @@ type Message = { type: 'ready' } | { type: 'tab' } | { type: 'run'; command: str
 export class ExplorerPanel implements vscode.WebviewPanelSerializer, vscode.Disposable {
   private readonly extension: vscode.Uri;
   private readonly explorer: RemoteExplorer;
+  private readonly sessions: ServerSessions;
   private readonly disposables: vscode.Disposable[];
   private panel: vscode.WebviewPanel | undefined;
   private ready = false;
@@ -21,9 +23,10 @@ export class ExplorerPanel implements vscode.WebviewPanelSerializer, vscode.Disp
   /** Line to bring into view, once the page is ready. */
   private wanted: string | undefined;
 
-  constructor(extension: vscode.Uri, explorer: RemoteExplorer) {
+  constructor(extension: vscode.Uri, explorer: RemoteExplorer, sessions: ServerSessions) {
     this.extension = extension;
     this.explorer = explorer;
+    this.sessions = sessions;
     this.disposables = [
       explorer.onDidChange(() => this.update()),
       vscode.window.registerWebviewPanelSerializer(PANEL, this),
@@ -48,7 +51,12 @@ export class ExplorerPanel implements vscode.WebviewPanelSerializer, vscode.Disp
     this.panel = panel;
     this.ready = false;
     panel.iconPath = vscode.Uri.joinPath(this.extension, 'media', 'icon.png');
-    panel.onDidDispose(() => (this.panel = undefined));
+    this.sessions.setBrowsing(true);
+    panel.onDidDispose(() => {
+      this.panel = undefined;
+      this.explorer.reset();
+      this.sessions.setBrowsing(false);
+    });
     panel.webview.options = { enableScripts: true, localResourceRoots: ['media', 'dist'].map((dir) => vscode.Uri.joinPath(this.extension, dir)) };
     panel.webview.onDidReceiveMessage((message: Message) => this.receive(message));
     panel.webview.html = page(panel.webview, this.extension, { styles: ['dist/codicon.css', 'media/sidebar.css'], script: 'media/sidebar.js' }, `
